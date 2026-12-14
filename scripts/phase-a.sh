@@ -20,7 +20,7 @@ docker image inspect "$image" > "$out/image-inspect.json"
 printf '%s\n' "$image" > "$out/image.txt"
 printf '%s\n' "$platform" > "$out/platform.txt"
 # No credentials, sockets, host networking or privileged containers.
-run=(docker run --rm --platform "$platform" --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" -v "$out:/artifacts:rw" -w /repo)
+run=(docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --platform "$platform" --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" -v "$out:/artifacts:rw" -w /repo)
 "${run[@]}" "$image" version > "$out/cinc-version.txt" 2>&1
 cat "$out/cinc-version.txt"
 if ! grep -Eq '(^|[^0-9])7\.[0-9]+' "$out/cinc-version.txt"; then echo 'Expected Cinc major 7' >&2; exit 1; fi
@@ -43,6 +43,11 @@ for name in pass fail skip exception waiver-no-run waiver-run expired-waiver res
   code=0
   "${run[@]}" "$image" exec "/repo/tests/acceptance/phase-a/profiles/$name" -t local:// --no-create-lockfile --reporter "json:/artifacts/$name.json" "${args[@]}" > "$out/$name.log" 2>&1 || code=$?
   printf '%s\n' "$code" > "$out/$name.exit"
+done
+# Print synthetic case diagnostics only; never use this for real VPS evidence.
+for name in pass fail skip exception waiver-no-run waiver-run expired-waiver resources wrapper; do
+  printf '%s native exit: %s\n' "$name" "$(cat "$out/$name.exit")"
+  if [[ ! -s "$out/$name.json" ]]; then tail -n 20 "$out/$name.log"; fi
 done
 # Run the verification using the same pinned runtime, not a host Ruby.
 "${run[@]}" --entrypoint "$ruby_path" "$image" /repo/tests/acceptance/phase-a/verify.rb /artifacts
