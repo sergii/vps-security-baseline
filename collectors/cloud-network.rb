@@ -34,8 +34,37 @@ module CloudNetwork
       end
     end
 
+    # Probe the actual parser, not a guessed gem version. New JSON gems
+    # deduplicate before object_class callbacks, older ones may ignore the
+    # native option. The legacy insertion hook is allowed only if it works.
+    def self.rejects_duplicates?(parser)
+      samples = ['{"x":1,"x":2}', '{"outer":[{"x":1,"\\u0078":2}]}']
+      samples.all? do |sample|
+        begin
+          parser.call(sample)
+          false
+        rescue JSON::ParserError
+          true
+        end
+      end && parser.call('{"x":1,"nested":{"x":2}}') == { 'x' => 1, 'nested' => { 'x' => 2 } }
+    end
+
+    def self.parser
+      @parser ||= begin
+        native = ->(text) { JSON.parse(text, allow_duplicate_key: false, create_additions: false) }
+        legacy = ->(text) { unwrap(JSON.parse(text, object_class: self, create_additions: false)) }
+        if rejects_duplicates?(native)
+          native
+        elsif rejects_duplicates?(legacy)
+          legacy
+        else
+          raise JSON::ParserError, 'strict JSON parser unavailable'
+        end
+      end
+    end
+
     def self.parse(text)
-      unwrap(JSON.parse(text, object_class: self))
+      parser.call(text)
     end
   end
 

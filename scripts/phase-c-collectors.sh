@@ -12,6 +12,9 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -p "$work/results" artifacts
+ruby tests/acceptance/phase-c/strict-json-runtime.rb
+docker pull --platform linux/amd64 "$image" > "$work/results/cinc-pull.log" 2>&1
+docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" /repo/tests/acceptance/phase-c/strict-json-runtime.rb
 export C3_CANARY="fixture-only-$(ruby -rsecurerandom -e 'print SecureRandom.hex(24)')"
 python3 tests/acceptance/phase-c/collector-fixture.py "$work/api-port" > "$work/server.log" 2>&1 &
 pid=$!
@@ -25,7 +28,6 @@ ruby -rtime -e 'puts Time.now.utc.iso8601(6)' > "$work/ipv4.time"
 nmap -6 -n -Pn -sT --max-retries 1 --host-timeout 15s -p 18080,18081 -oX "$work/ipv6.xml" ::1 > "$work/ipv6.log"
 ruby -rtime -e 'puts Time.now.utc.iso8601(6)' > "$work/ipv6.time"
 ruby tests/acceptance/phase-c/collector-cases.rb generate "$work" "$(cat "$work/api-port")"
-docker pull --platform linux/amd64 "$image" > "$work/results/cinc-pull.log" 2>&1
 for name in healthy exposed filtered mixed stale wrong-target wrong-run missing-token denied missing-file unavailable malformed unbound omitted detached pending wrong-provider bad-time wrong-context-run duplicate-field duplicate-nested duplicate-provider wrong-scan-scope scan-error live; do
   for layer in provider ipv4 ipv6; do
     for suffix in context.json json; do
