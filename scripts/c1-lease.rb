@@ -8,7 +8,7 @@ module C1Lease
 
   def parse(value)
     return unless value.is_a?(String) && value.match?(/\A\d{8}t\d{6}z\z/)
-    t = Time.strptime(value, '%Y%m%dt%H%M%Sz').utc
+    t = Time.strptime(value.sub(/z\z/, '+0000'), '%Y%m%dt%H%M%S%z').utc
     t if t.strftime('%Y%m%dt%H%M%Sz') == value
   rescue ArgumentError
     nil

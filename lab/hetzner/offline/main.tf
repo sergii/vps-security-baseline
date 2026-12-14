@@ -14,7 +14,7 @@ locals {
     ssh_pwauth            = false
     allow_public_ssh_keys = false
     ssh_deletekeys        = true
-    users                 = [
+    users = [
       {
         name                = "lab-admin"
         shell               = "/bin/bash"

@@ -37,10 +37,13 @@ jobs:
       - name: Validate mocked infrastructure and rendered bootstrap
         run: bash scripts/phase-c-offline.sh
       - name: Lease ownership and TTL selection
+        if: success() || failure()
         run: ruby tests/unit/c1_lease_test.rb
       - name: Private management access and independent network boundary
+        if: success() || failure()
         run: bash scripts/phase-c-local-pair.sh
       - name: Cleanup after injected failure
+        if: success() || failure()
         run: bash scripts/c1-cleanup-test.sh
       - name: Upload offline test logs
         if: always()
