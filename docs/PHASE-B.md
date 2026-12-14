@@ -14,3 +14,11 @@ The actual provider and full VPS laboratory are still deferred. Molecule/Test Ki
 ## B1 implementation
 
 Native normalization accepts independently configured profile/control IDs and assertion counts. Waivers must match an approved entry and active date; only actual run:false skipped results qualify. Exceptions, unknown skips, missing/duplicate/unexpected records and inconsistent native exit codes block green. Explicit empty dependency metadata aliases are allowed, never duplicate execution. Retain assertion statuses (including FAIL within ERROR) and use fixed reason codes instead of copying raw result messages. Aggregation recognizes all six canonical outcomes; actual evidence-gate and applicability classification is deliberately deferred to B2. B1 is a library plus integration harness, not yet a production CLI or complete summary envelope. CI runs its native integration against fresh Phase A output inside pinned Cinc. Unit tests run on host Ruby for developer convenience. Full secret projection, stage recovery, identity/TTL validation and precise assertion identity checks remain open.
+
+## B1 closeout
+
+[CI 49383561805](https://github.com/sergii/vps-security-baseline/actions/runs/49383561805) passed: 29 unit tests, 17 Phase A checks and nine real-native normalization cases. No production audit CLI yet.
+
+## B2 implementation candidate
+
+Cinc evidence profile validates synthetic JSON envelopes against independently supplied expected context (identity binding and privilege/applicability observations are fixture inputs, not live measurements). Separate integrity, availability and privilege controls express distinct outcomes; the summarizer maps only approved gate roles and exact dependency skip messages. It preserves independent violations. Applicability requires a successful allowlisted native assertion label; arbitrary skip text cannot authorize N/A. Native process integrity uses raw native assertion statuses, independent of gate normalization. Seventeen end-to-end fixtures and thirteen structural unit tests are wired into CI. No live provider or actual privilege preflight is claimed. The source path and exact assertion identity for production gates, safe collector projection, orchestration and report metadata are still open; B2/B3 must pass before Phase B completion.

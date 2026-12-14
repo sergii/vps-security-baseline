@@ -1,0 +1,5 @@
+name: vps-evidence
+title: VPS evidence gate acceptance
+version: 0.1.0
+supports:
+  - os-family: linux
