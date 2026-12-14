@@ -12,7 +12,13 @@ CONTROLS = {
   'apt-periodic-policy' => ['APT periodic policy enables daily package list refresh and unattended upgrades', nil, 'apt-gate'],
   'listener-gate' => ['TCP listener observation is complete', :integrity, nil],
   'postgres-port-policy' => ['postgres-port-policy has no non-loopback TCP listener on the policy port', nil, 'listener-gate'],
-  'redis-port-policy' => ['redis-port-policy has no non-loopback TCP listener on the policy port', nil, 'listener-gate']
+  'redis-port-policy' => ['redis-port-policy has no non-loopback TCP listener on the policy port', nil, 'listener-gate'],
+  'firewall-gate' => ['nftables observation is authorized and complete', :integrity, nil],
+  'firewall-default-policy' => ['firewall input default policy has a drop base chain for both address families', nil, 'firewall-gate'],
+  'postgres-config-gate' => ['postgres effective configuration observation is authorized and complete', :integrity, nil],
+  'postgres-config-policy' => ['postgres effective binding policy restricts configured bind addresses to loopback', nil, 'postgres-config-gate'],
+  'redis-config-gate' => ['redis effective configuration observation is authorized and complete', :integrity, nil],
+  'redis-config-policy' => ['redis effective binding policy restricts configured bind addresses to loopback', nil, 'redis-config-gate']
 }.freeze
 inventory = CONTROLS.map do |id, (label, gate, dependency)|
   spec = { profile: PROFILE, id: id, layer: 'host', required: true, assertion_count: 1, assertion_labels: [[label]] }
@@ -23,8 +29,8 @@ end
 dir = ARGV.fetch(0)
 cases = {
   'hardened' => [0, {}],
-  'noncompliant' => [2, %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy postgres-port-policy redis-port-policy].to_h { |id| [id, 'FAIL'] }],
-  'denied' => [1, %w[ssh-effective-gate ssh-password-policy ssh-root-policy].to_h { |id| [id, 'ERROR'] }],
+  'noncompliant' => [2, %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy postgres-port-policy redis-port-policy firewall-default-policy postgres-config-policy redis-config-policy].to_h { |id| [id, 'FAIL'] }],
+  'denied' => [1, %w[ssh-effective-gate ssh-password-policy ssh-root-policy firewall-gate firewall-default-policy postgres-config-gate postgres-config-policy redis-config-gate redis-config-policy].to_h { |id| [id, 'ERROR'] }],
   'outage' => [1, CONTROLS.keys.to_h { |id| [id, 'ERROR'] }]
 }
 cases.each do |name, (code, differences)|

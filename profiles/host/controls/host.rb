@@ -78,3 +78,36 @@ end
     end
   end
 end
+
+firewall = observations.firewall
+control 'firewall-gate' do
+  impact 1.0
+  describe 'nftables observation' do
+    it('is authorized and complete') { expect(!firewall.nil?).to eq true }
+  end
+end
+
+control 'firewall-default-policy' do
+  impact 1.0
+  only_if('GATE:firewall-gate') { !firewall.nil? }
+  describe 'firewall input default policy' do
+    it('has a drop base chain for both address families') { expect(firewall.values.all?).to eq true }
+  end
+end
+
+%w[postgres redis].each do |service|
+  bindings = observations.service_bindings(service)
+  control "#{service}-config-gate" do
+    impact 1.0
+    describe "#{service} effective configuration observation" do
+      it('is authorized and complete') { expect(!bindings.nil?).to eq true }
+    end
+  end
+  control "#{service}-config-policy" do
+    impact 1.0
+    only_if("GATE:#{service}-config-gate") { !bindings.nil? }
+    describe "#{service} effective binding policy" do
+      it('restricts configured bind addresses to loopback') { expect(bindings.all?).to eq true }
+    end
+  end
+end

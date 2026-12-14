@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 require 'ipaddr'
+require 'json'
 
 # All commands are fixed or composed from validated context tokens.
 # Do not expose command stdout, stderr or arbitrary configuration in reports.
@@ -68,6 +69,41 @@ class HostObservations < Inspec.resource(1)
       host = host.delete_prefix('[').delete_suffix(']')
       loopback = host == '*' ? false : IPAddr.new(host.split('%', 2).first).loopback?
       { port: port.to_i, loopback: loopback }
+    end
+  rescue ArgumentError, IPAddr::InvalidAddressError
+    nil
+  end
+  def firewall
+    r = inspec.command('/usr/bin/sudo -n /usr/local/sbin/lab-read firewall')
+    return nil unless r.exit_status == 0
+    entries = JSON.parse(r.stdout).fetch('nftables')
+    return nil unless entries.is_a?(Array)
+    chains = entries.filter_map { |e| e['chain'] if e.is_a?(Hash) }.select { |c| c['hook'] == 'input' }
+    return nil unless chains.all? { |c| %w[accept drop].include?(c['policy']) && %w[inet ip ip6].include?(c['family']) }
+    # This control covers base-chain default policy only, not rule reachability.
+    { ipv4: chains.any? { |c| %w[inet ip].include?(c['family']) && c['policy'] == 'drop' },
+      ipv6: chains.any? { |c| %w[inet ip6].include?(c['family']) && c['policy'] == 'drop' } }
+  rescue JSON::ParserError, KeyError, TypeError, NoMethodError
+    nil
+  end
+
+  def service_bindings(service)
+    return nil unless %w[postgres redis].include?(service)
+    r = inspec.command("/usr/bin/sudo -n /usr/local/sbin/lab-read #{service}")
+    return nil unless r.exit_status == 0
+    lines = r.stdout.lines.map(&:strip)
+    if service == 'redis'
+      return nil unless lines.size == 2 && lines.first == 'bind'
+      addresses = lines.last.split
+    else
+      return nil unless lines.size == 1
+      addresses = lines.first.split(',').map(&:strip)
+    end
+    return nil if addresses.empty?
+    addresses.map do |a|
+      next false if %w[* 0.0.0.0 ::].include?(a)
+      next true if a == 'localhost'
+      IPAddr.new(a.delete_prefix('-')).loopback?
     end
   rescue ArgumentError, IPAddr::InvalidAddressError
     nil

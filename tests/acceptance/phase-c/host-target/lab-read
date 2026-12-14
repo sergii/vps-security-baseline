@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+# Fixed, read-only observations; no shell or argument forwarding.
+case "$#" in 1) ;; *) exit 1;; esac
+case "$1" in
+  firewall) exec /usr/sbin/nft -j list ruleset;;
+  postgres) exec /usr/sbin/runuser -u postgres -- /usr/bin/psql -X -w -At -d postgres -c 'SHOW listen_addresses;';;
+  redis) exec /usr/bin/redis-cli -s /run/redis/redis-server.sock --raw CONFIG GET bind;;
+  *) exit 1;;
+esac

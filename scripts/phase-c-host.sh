@@ -33,7 +33,7 @@ for v in hardened noncompliant; do
   target="$name-$v"
   mkdir "$work/$v"
   docker network create --internal "$target" >/dev/null
-  docker run -d --name "$target" --network "$target" --network-alias phase-c-target "$name:fixture" >/dev/null
+  docker run -d --cap-add NET_ADMIN --name "$target" --network "$target" --network-alias phase-c-target "$name:fixture" >/dev/null
   [[ $(docker network inspect "$target" --format '{{.Internal}}') == true ]]
   [[ $(docker inspect "$target" --format '{{len .HostConfig.PortBindings}}') == 0 ]]
   ssh-keygen -q -t rsa -b 3072 -N '' -f "$work/$v/client"
@@ -84,11 +84,24 @@ SSHD
   docker exec "$target" chmod "$mode" /etc/ssh/sshd_config
   printf 'APT::Periodic::Update-Package-Lists "%s";\nAPT::Periodic::Unattended-Upgrade "%s";\n' "$periodic" "$periodic" | docker exec -i "$target" sh -c 'cat > /etc/apt/apt.conf.d/99-lab-periodic'
   cat <<'SUDO' | docker exec -i "$target" sh -c 'cat > /etc/sudoers.d/lab-audit; chmod 440 /etc/sudoers.d/lab-audit; visudo -cf /etc/sudoers.d/lab-audit'
-audit ALL=(root) NOPASSWD: /usr/sbin/sshd -T, /usr/sbin/sshd -T -C user=audit\,host=fixture\,addr=192.0.2.10\,laddr=192.0.2.20\,lport=22, /usr/sbin/sshd -T -C user=root\,host=fixture\,addr=192.0.2.11\,laddr=192.0.2.20\,lport=22
+audit ALL=(root) NOPASSWD: /usr/sbin/sshd -T, /usr/sbin/sshd -T -C user=audit\,host=fixture\,addr=192.0.2.10\,laddr=192.0.2.20\,lport=22, /usr/sbin/sshd -T -C user=root\,host=fixture\,addr=192.0.2.11\,laddr=192.0.2.20\,lport=22, /usr/local/sbin/lab-read firewall, /usr/local/sbin/lab-read postgres, /usr/local/sbin/lab-read redis
 SUDO
   docker exec "$target" /usr/sbin/sshd -t
   docker exec -d "$target" /usr/sbin/sshd -D -e
-  docker exec -d "$target" python3 /opt/lab-listeners.py "$bind"
+  # Actual empty database services, no external network or published ports.
+  docker exec "$target" sh -c 'pg_ctlcluster "$(ls /etc/postgresql)" main stop >/dev/null 2>&1 || true'
+  docker exec "$target" sh -c 'printf "\nlisten_addresses = '\''%s'\''\n" "$1" >> /etc/postgresql/*/main/postgresql.conf; pg_ctlcluster "$(ls /etc/postgresql)" main start' _ "$bind"
+  docker exec "$target" install -d -m 755 -o redis -g redis /run/redis
+  docker exec "$target" sh -c 'printf "\nbind %s\nprotected-mode yes\nunixsocket /run/redis/redis-server.sock\nunixsocketperm 700\nsave \"\"\nappendonly no\n" "$1" >> /etc/redis/redis.conf' _ "$bind"
+  docker exec -d -u redis "$target" /usr/bin/redis-server /etc/redis/redis.conf --daemonize no
+  # Observe an actual kernel ruleset in the target network namespace.
+  policy=drop
+  [[ $v != noncompliant ]] || policy=accept
+  docker exec "$target" nft add table inet lab
+  docker exec "$target" nft "add chain inet lab input { type filter hook input priority 0; policy $policy; }"
+  docker exec "$target" nft add rule inet lab input iifname lo accept
+  docker exec "$target" nft add rule inet lab input ct state established,related accept
+  docker exec "$target" nft add rule inet lab input tcp dport 22 accept
   for i in {1..20}; do
     if docker exec "$target" ss -H -ltn | grep -q ':6379 '; then break; fi
     sleep 0.2
@@ -96,7 +109,13 @@ SUDO
   docker exec "$target" ss -H -ltn | grep -q ':6379 '
   # Exact grants work, unrelated root commands do not.
   docker exec -u audit "$target" sudo -n /usr/sbin/sshd -T >/dev/null
-  if docker exec -u audit "$target" sudo -n /usr/bin/id >/dev/null 2>&1; then echo 'Unexpected sudo authority'; exit 1; fi
+  for observation in firewall postgres redis; do
+    docker exec -u audit "$target" sudo -n /usr/local/sbin/lab-read "$observation" >/dev/null
+  done
+  if docker exec -u audit "$target" sudo -n /usr/bin/id >/dev/null 2>&1 ||
+     docker exec -u audit "$target" sudo -n /usr/local/sbin/lab-read postgres extra >/dev/null 2>&1; then
+    echo 'Unexpected sudo authority'; exit 1
+  fi
 done
 audit() {
   local v=$1 case_name=$2 code=0
