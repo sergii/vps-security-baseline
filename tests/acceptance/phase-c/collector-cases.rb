@@ -8,7 +8,7 @@ require 'securerandom'
 module CollectorCases
   module_function
   NAMES = %w[provider ipv4 ipv6].freeze
-  CASES = %w[healthy exposed filtered mixed stale wrong-target wrong-run missing-token denied missing-file unavailable malformed unbound omitted detached pending wrong-provider].freeze
+  CASES = %w[healthy exposed filtered mixed stale wrong-target wrong-run missing-token denied missing-file unavailable malformed unbound omitted detached pending wrong-provider bad-time wrong-context-run duplicate-field wrong-scan-scope scan-error].freeze
 
   def context(name, variant, run_id, started_at)
     server_id = { 'exposed' => 124, 'detached' => 125, 'pending' => 126, 'wrong-provider' => 127 }.fetch(variant, 123)
@@ -17,7 +17,7 @@ module CollectorCases
     identity = name == 'provider' ? { 'provider_server_id' => server_id,
       'public_ipv4' => '203.0.113.5', 'public_ipv6_prefix' => '2001:db8::/64' } : { 'scan_address' => scope['target'] }
     { 'collector' => { 'name' => name, 'version' => '1' }, 'run_id' => run_id,
-      'started_at' => started_at, 'max_ttl_seconds' => 120,
+      'started_at' => started_at, 'max_ttl_seconds' => 300,
       'target_identity' => identity, 'scope' => scope, 'identity_binding_verified' => true }
   end
 
@@ -75,7 +75,8 @@ module CollectorCases
           family = c['scope']['family']
           addr = c['scope']['target']
           ports = states.each_with_index.map { |s, i| "<port protocol='tcp' portid='#{18080+i}'><state state='#{s}'/></port>" }.join
-          xml = "<nmaprun scanner='nmap'><host><status state='up'/><address addr='#{addr}' addrtype='#{family}'/><ports>#{ports}</ports></host><runstats><finished exit='success'/></runstats></nmaprun>"
+          services = variant == 'wrong-scan-scope' && name == 'ipv6' ? '18080,18082' : '18080-18081'
+          xml = "<nmaprun scanner='nmap'><scaninfo type='connect' protocol='tcp' numservices='2' services='#{services}'/><host><status state='up'/><address addr='#{addr}' addrtype='#{family}'/><ports>#{ports}</ports></host><runstats><finished exit='success'/></runstats></nmaprun>"
           e = CloudNetwork.nmap(c, xml, 0)
         end
         if name == 'ipv6'
@@ -83,7 +84,10 @@ module CollectorCases
           when 'stale' then e['collected_at'] = (Time.now.utc - 3600).iso8601(6)
           when 'wrong-target' then e['target_identity']['scan_address'] = '2001:db8::9'
           when 'wrong-run' then e['run_id'] = 'previous-run'
-          when 'unavailable' then e = CloudNetwork.nmap(c, '', 1)
+          when 'unavailable' then e = CloudNetwork.nmap(c, '', 1, unavailable: true)
+          when 'scan-error' then e = CloudNetwork.nmap(c, '', 1)
+          when 'bad-time' then e['collected_at'] = '2026-02-30T00:00:00Z'
+          when 'wrong-context-run' then c['run_id'] = e['run_id'] = 'different-run'
           when 'malformed' then e = CloudNetwork.nmap(c, '<broken', 0)
           when 'unbound' then c['identity_binding_verified'] = false
           end
@@ -91,7 +95,9 @@ module CollectorCases
         c['evaluated_at'] = Time.now.utc.iso8601(6)
         File.write(File.join(path, "#{name}.context.json"), JSON.generate(c))
         next if variant == 'missing-file' && name == 'ipv6'
-        File.write(File.join(path, "#{name}.json"), JSON.generate(e))
+        encoded = JSON.generate(e)
+        encoded = encoded.sub(/\A\{/, '{"schema_version":1,') if variant == 'duplicate-field' && name == 'ipv6'
+        File.write(File.join(path, "#{name}.json"), encoded)
       end
     end
     # Evaluate the actual open-port observations separately, including any
@@ -107,7 +113,8 @@ module CollectorCases
   end
 
   def inventory
-    NAMES.flat_map do |name|
+    cross_layer = { profile: 'vps-cloud-network', id: 'run-context-integrity', layer: 'execution', required: true, assertion_count: 1, assertion_labels: [['cross-layer run context has one independently prepared run identity and start time']], gate: :integrity }
+    [cross_layer] + NAMES.flat_map do |name|
       specs = [
         ["#{name}-integrity", "#{name} evidence integrity is valid", :integrity, []],
         ["#{name}-available", "#{name} evidence availability is complete", :availability, ["#{name}-integrity"]]
@@ -142,8 +149,8 @@ module CollectorCases
           expected["#{n}-#{p}-observed"] = expected["#{n}-#{p}-policy"] = 'MISSING_EVIDENCE'
           expected["#{n}-18080-policy"] = 'FAIL' if name == 'mixed'
         end
-      when 'stale', 'missing-file', 'unavailable', 'unbound', 'wrong-target', 'wrong-run', 'malformed'
-        status = %w[wrong-target malformed].include?(name) ? 'ERROR' : 'MISSING_EVIDENCE'
+      when 'stale', 'missing-file', 'unavailable', 'unbound', 'wrong-target', 'wrong-run', 'malformed', 'bad-time', 'duplicate-field', 'wrong-scan-scope', 'scan-error'
+        status = %w[wrong-target malformed bad-time duplicate-field wrong-scan-scope scan-error].include?(name) ? 'ERROR' : 'MISSING_EVIDENCE'
         expected.keys.grep(/\Aipv6-/).each { |k| expected[k] = status unless k == 'ipv6-integrity' && status != 'ERROR' }
       when 'missing-token', 'denied', 'pending'
         expected['provider-available'] = expected['provider-guard-policy'] = 'MISSING_EVIDENCE'
@@ -151,6 +158,8 @@ module CollectorCases
         expected['provider-guard-policy'] = 'FAIL'
       when 'wrong-provider'
         %w[provider-integrity provider-available provider-guard-policy].each { |k| expected[k] = 'ERROR' }
+      when 'wrong-context-run'
+        expected['run-context-integrity'] = 'ERROR'
       when 'live'
         %w[ipv4 ipv6].each do |n|
           expected["#{n}-18080-policy"] = 'FAIL'

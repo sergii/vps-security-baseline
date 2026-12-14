@@ -26,7 +26,7 @@ nmap -6 -n -Pn -sT --max-retries 1 --host-timeout 15s -p 18080,18081 -oX "$work/
 ruby -rtime -e 'puts Time.now.utc.iso8601(6)' > "$work/ipv6.time"
 ruby tests/acceptance/phase-c/collector-cases.rb generate "$work" "$(cat "$work/api-port")"
 docker pull --platform linux/amd64 "$image" > "$work/results/cinc-pull.log" 2>&1
-for name in healthy exposed filtered mixed stale wrong-target wrong-run missing-token denied missing-file unavailable malformed unbound omitted detached pending wrong-provider live; do
+for name in healthy exposed filtered mixed stale wrong-target wrong-run missing-token denied missing-file unavailable malformed unbound omitted detached pending wrong-provider bad-time wrong-context-run duplicate-field wrong-scan-scope scan-error live; do
   for layer in provider ipv4 ipv6; do
     for suffix in context.json json; do
       if [[ -f "$work/$name/$layer.$suffix" ]]; then

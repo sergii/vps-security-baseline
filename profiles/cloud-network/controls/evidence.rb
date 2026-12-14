@@ -1,4 +1,11 @@
 # frozen_string_literal: true
+control 'run-context-integrity' do
+  impact 1.0
+  describe 'cross-layer run context' do
+    it('has one independently prepared run identity and start time') { expect(vps_collector_evidence('provider').consistent_run?).to eq true }
+  end
+end
+
 %w[provider ipv4 ipv6].each do |name|
   state, data = vps_collector_evidence(name).read
   integrity = "#{name}-integrity"

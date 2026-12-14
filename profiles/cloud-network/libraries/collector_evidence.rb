@@ -8,6 +8,27 @@ require 'date'
 class CollectorEvidence < Inspec.resource(1)
   name 'vps_collector_evidence'
 
+  class StrictObject < Hash
+    def []=(key, value)
+      raise JSON::ParserError, 'duplicate JSON field' if key?(key)
+      super
+    end
+  end
+
+  def parse_file(path)
+    raise ArgumentError if File.size(path) > 1_048_576
+    JSON.parse(File.read(path), object_class: StrictObject)
+  end
+
+  def consistent_run?
+    contexts = %w[provider ipv4 ipv6].map { |n| parse_file("/fixture/#{n}.context.json") }
+    run_ids = contexts.map { |c| c.fetch('run_id') }
+    starts = contexts.map { |c| timestamp(c.fetch('started_at')) }
+    run_ids.all? { |id| id.is_a?(String) && id.match?(/\A[a-zA-Z0-9-]{1,64}\z/) } && run_ids.uniq.size == 1 && starts.uniq.size == 1
+  rescue StandardError
+    false
+  end
+
   def initialize(name)
     @name = name
   end
@@ -21,21 +42,21 @@ class CollectorEvidence < Inspec.resource(1)
   end
 
   def read
-    c = JSON.parse(File.read("/fixture/#{@name}.context.json"))
+    c = parse_file("/fixture/#{@name}.context.json")
     path = "/fixture/#{@name}.json"
     return [:missing, {}] unless File.file?(path)
-    raise ArgumentError if File.size(path) > 1_048_576
-    e = JSON.parse(File.read(path))
+    e = parse_file(path)
     return [:error, {}] unless e.is_a?(Hash) && e['schema_version'].is_a?(Integer) && e['schema_version'] == 1
     return [:error, {}] unless e['collector'] == c.fetch('collector') && %w[ok error missing_credentials env_unavailable].include?(e['status'])
     return [:error, {}] if e['status'] == 'error'
     return [:error, {}] unless e['run_id'].is_a?(String) && e['target_identity'].is_a?(Hash) && e['scope'].is_a?(Hash) && e['data'].is_a?(Hash)
-    now = timestamp(c.fetch('evaluated_at'))
+    # Use the actual verifier clock, not an earlier fixture generation time.
+    now = Time.now.utc
     start = timestamp(c.fetch('started_at'))
     collected = timestamp(e['collected_at'])
     ttl = e['ttl_seconds']
     maximum = c.fetch('max_ttl_seconds')
-    return [:error, {}] unless ttl.is_a?(Integer) && ttl.positive? && maximum.is_a?(Integer) && maximum.positive? && now >= start && collected <= now
+    return [:error, {}] unless ttl.is_a?(Integer) && ttl.positive? && maximum.is_a?(Integer) && maximum.between?(1, 300) && now >= start && collected <= now
     expected_identity = c.fetch('target_identity')
     identity = e['target_identity']
     return [:error, {}] unless identity.all? { |k, v| expected_identity.key?(k) && expected_identity[k].class == v.class && expected_identity[k] == v }

@@ -12,6 +12,13 @@ module CloudNetwork
   module_function
   LIMIT = 1_048_576
 
+  class StrictObject < Hash
+    def []=(key, value)
+      raise JSON::ParserError, 'duplicate JSON field' if key?(key)
+      super
+    end
+  end
+
   def ip(value, family)
     raise ArgumentError unless value.is_a?(String) && value.match?(/\A[0-9a-fA-F:.]+\z/)
     result = IPAddr.new(value)
@@ -53,7 +60,7 @@ module CloudNetwork
         end
       end
     end
-    JSON.parse(body)
+    JSON.parse(body, object_class: StrictObject)
   end
 
   def provider(context, port, token)
@@ -99,9 +106,11 @@ module CloudNetwork
 
   # Parse explicit port observations only. Aggregated extraports are not
   # silently expanded; omitted ports remain unknown.
-  def nmap(context, xml, exit_code, collected_at: Time.now.utc.iso8601(6))
-    return envelope(context, status: 'env_unavailable', collected_at: collected_at) unless exit_code == 0
+  def nmap(context, xml, exit_code, collected_at: Time.now.utc.iso8601(6), unavailable: false)
+    return envelope(context, status: 'env_unavailable', collected_at: collected_at) if unavailable == true && exit_code != 0
+    return envelope(context, status: 'error', collected_at: collected_at) unless exit_code == 0
     raise ArgumentError unless xml.bytesize <= LIMIT && !xml.match?(/<!ENTITY/i)
+    raise ArgumentError if xml.gsub(/<!DOCTYPE\s+nmaprun\s*>/, '').match?(/<!DOCTYPE/i)
     doc = REXML::Document.new(xml)
     root = doc.root
     raise ArgumentError unless root&.name == 'nmaprun' && root.attributes['scanner'] == 'nmap'
@@ -117,6 +126,17 @@ module CloudNetwork
     raise ArgumentError unless actual == ip(scope.fetch('target'), family)
     raise ArgumentError unless host.elements['status']&.attributes&.[]('state') == 'up'
     wanted = scope.fetch('ports')
+    raise ArgumentError unless wanted.is_a?(Array) && wanted.size.between?(1, 64) && wanted.uniq == wanted && wanted.all? { |p| p.is_a?(Integer) && p.between?(1, 65535) }
+    scan = root.get_elements('scaninfo')
+    raise ArgumentError unless scan.size == 1 && scan.first.attributes['protocol'] == 'tcp' && scan.first.attributes['type'] == 'connect'
+    services = scan.first.attributes['services'].to_s.split(',').flat_map do |part|
+      raise ArgumentError unless part.match?(/\A\d{1,5}(?:-\d{1,5})?\z/)
+      ends = part.split('-').map { |p| Integer(p, 10) }
+      first, last = ends.first, ends.last
+      raise ArgumentError unless first.between?(1, 65535) && last.between?(first, 65535) && last - first < 64
+      (first..last).to_a
+    end
+    raise ArgumentError unless services.sort == wanted.sort && scan.first.attributes['numservices'].to_s == wanted.size.to_s
     observed = {}
     host.get_elements('ports/port').each do |p|
       raise ArgumentError unless p.attributes['protocol'] == 'tcp' && p.attributes['portid'].to_s.match?(/\A\d+\z/)
