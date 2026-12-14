@@ -1,0 +1,3 @@
+/artifacts/
+.env
+*.pem

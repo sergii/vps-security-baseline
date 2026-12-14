@@ -1,0 +1,6 @@
+name: phase-a-wrapper
+title: Phase A synthetic wrapper
+version: 0.1.0
+depends:
+  - name: phase-a-dependency
+    path: ../dependency

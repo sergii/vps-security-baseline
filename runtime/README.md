@@ -1,0 +1,1 @@
+The Cinc 7 candidate OCI index digest was retrieved from the publisher's Docker Hub image details on 2026-12-14. Pull, engine version and packaged Ruby must be confirmed by Phase A. Linux/amd64 is the initial reference platform. Never execute a floating tag. Digest updates require review and a complete Phase A rerun.

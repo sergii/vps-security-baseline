@@ -1,0 +1,4 @@
+phase-a-expired-waiver:
+  justification: Synthetic Phase A fixture only
+  expiration_date: "2000-01-01"
+  run: false

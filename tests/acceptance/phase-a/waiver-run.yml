@@ -1,0 +1,4 @@
+phase-a-waiver-run:
+  justification: Synthetic Phase A fixture only
+  expiration_date: "2099-12-31"
+  run: true
