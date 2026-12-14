@@ -12,7 +12,7 @@ tmp=$(mktemp -d)
 name="vps-phase-a-$(basename "$tmp" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 external=${VPS_LAB_EXTERNAL_TARGET:-}
 if [[ -n $external ]]; then
-  [[ $external =~ ^vps-molecule-[a-z0-9]+$ ]]
+  [[ $external =~ ^vps-(molecule|kitchen)-[a-z0-9]+$ ]]
   name=$external
 fi
 cleanup() {

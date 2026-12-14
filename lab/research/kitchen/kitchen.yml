@@ -1,0 +1,21 @@
+---
+driver:
+  name: exec
+provisioner:
+  name: shell
+  command: bash "$VPS_LAB_REPO/scripts/kitchen-fixture.sh" converge
+  sudo: false
+  root_path: <%= ENV.fetch('VPS_LAB_RESEARCH_DIR') %>/sandbox
+verifier:
+  name: shell
+  command: bash "$VPS_LAB_REPO/scripts/kitchen-fixture.sh" verify
+  remote_exec: false
+lifecycle:
+  pre_create:
+    - local: bash "$VPS_LAB_REPO/scripts/kitchen-fixture.sh" create
+  post_destroy:
+    - local: bash "$VPS_LAB_REPO/scripts/kitchen-fixture.sh" destroy
+platforms:
+  - name: ubuntu-24.04
+suites:
+  - name: default

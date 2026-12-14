@@ -1,0 +1,2 @@
+source 'https://rubygems.org'
+gem 'test-kitchen', git: 'https://github.com/test-kitchen/test-kitchen.git', ref: '488e469a503aae15ec94ad674c50a24a4a5c7c22'

@@ -40,3 +40,5 @@ Acceptance of this research: document a small end-to-end spike for each viable c
 ## Research progress
 
 See [LAB-FRAMEWORKS.md](LAB-FRAMEWORKS.md) for the dated source-based comparison and executable research spikes. Phase B synthetic acceptance is complete. No framework adoption or cloud provisioning decision is made until the applicable spikes and lifecycle review are complete.
+
+Molecule passed its practical spike. Test Kitchen's default plugin path has source-level mismatches with isolation and skip semantics; its external lifecycle spike is now implemented, pending CI. See LAB-FRAMEWORKS.md for the exact reviewed revisions and evidence.
