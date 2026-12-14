@@ -17,7 +17,18 @@ mkdir "$work/home"
 run=(env -i "HOME=$work/home" "PATH=$PATH" TF_IN_AUTOMATION=1 "$work/bin/tofu" "-chdir=$work/config")
 "${run[@]}" version | tee "$out/version.txt"
 "${run[@]}" fmt -check -recursive
-"${run[@]}" init -backend=false -input=false -lockfile=readonly | tee "$out/init.log"
-"${run[@]}" validate | tee "$out/validate.log"
-"${run[@]}" test | tee "$out/test.log"
+"${run[@]}" init -backend=false -input=false -lockfile=readonly -no-color 2>&1 | tee "$out/init.log"
+# One-time candidate generation, explicitly enabled by the bootstrap CI job.
+# The committed ZIP hash has already been checked by readonly init. Obtain
+# OpenTofu's canonical unpacked-package hash from the signed registry package.
+if [[ ${1:-} == --generate-lock-candidate ]]; then
+  "${run[@]}" providers lock -platform=linux_amd64 -no-color 2>&1 | tee "$out/lock-generation.log"
+  grep -Fq 'zh:97c98b829ecea2c4904f1fcd558b3c36dc1cc9b129a579467caa05dcdbd22f00' "$work/config/.terraform.lock.hcl"
+  grep -Fq '"h1:' "$work/config/.terraform.lock.hcl"
+  cp "$work/config/.terraform.lock.hcl" "$out/provider-lock.candidate.hcl"
+  rm -rf -- "$work/config/.terraform"
+  "${run[@]}" init -backend=false -input=false -lockfile=readonly -no-color 2>&1 | tee "$out/init-candidate.log"
+fi
+"${run[@]}" validate -no-color 2>&1 | tee "$out/validate.log"
+"${run[@]}" test -no-color 2>&1 | tee "$out/test.log"
 cp "$work/config/.terraform.lock.hcl" "$out/provider-lock.hcl"

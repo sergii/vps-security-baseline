@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate mocked infrastructure
-        run: bash scripts/phase-c-offline.sh
+        run: bash scripts/phase-c-offline.sh --generate-lock-candidate
       - name: Upload offline test logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
