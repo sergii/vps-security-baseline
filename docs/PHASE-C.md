@@ -1,0 +1,51 @@
+# Phase C - Real VPS laboratory acceptance
+
+Status: C0 design started; provisioning implementation blocked on laboratory framework decision and live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
+
+Architecture v3 remains unchanged. Phase A/B synthetic acceptance passed. This laboratory tests the auditor, not a production hardening product. No real target is weakened. Do not execute a cloud apply from untrusted CI.
+
+## C0 - lifecycle design and acceptance inventory
+
+Use two disposable Ubuntu Server 24.04 LTS VMs with matching immutable base image, architecture, package manifest, resource class, policy and auditor revision. The hardened and noncompliant targets differ only by documented deltas. Build the common base first; compare package/config manifests before applying deltas. Record image identity and actual provider region, platform and versions. Do not treat a rolling image alias as immutable.
+
+OpenTofu owns cloud resources and their dependencies. cloud-init bootstraps the audit account and readiness; configuration roles manage lab deltas, subject to the framework decision. Cinc remains independent and read-only. Keep credentials and state private, never upload raw state, and separate lab configuration privileges from audit privileges.
+
+Use a dedicated disposable project, exact ownership/run labels, bounded resource counts, explicit expiration, trusted private administration, and a separate immutable guard boundary. A deliberate noncompliant host setting must not remove that guard. No publicly reachable weak SSH, real databases, sensitive services or production data. Test public exposure only with explicitly authorized harmless listeners, limited source addresses and ports; document that probe-vantage result rather than claiming universal reachability. If IPv6 is unavailable, report required missing evidence rather than passing. Do not substitute a private route.
+
+## Proposed ten-case acceptance inventory
+
+These are reserved scenario IDs and intended policy outcomes, not implemented Cinc control IDs. Map each case to exact profile-qualified controls and assertion labels before live execution. A hardened run must pass every applicable required control; the noncompliant run must have exactly the declared failures, with no extra ERROR, missing evidence, waivers or unverified skips. Cases that cannot safely be isolated must remain synthetic until the guard design permits them.
+
+| Case | Required observation | Noncompliant delta / safe test boundary |
+|---|---|---|
+| C01 | Effective SSH password authentication | Private isolated administration fixture only |
+| C02 | Effective SSH root login policy | Private isolated fixture, no usable root credentials or public access |
+| C03 | SSH configuration file permissions | Exact existing 0600/0644 mutation |
+| C04 | Security update configuration/state | Deterministic lab-only update policy delta, no intentional deployment of vulnerable packages |
+| C05 | Effective host firewall policy | Dedicated benign listener, independent outer guard retained |
+| C06 | Container privilege policy | Disposable benign container; no sensitive host mounts or unrestricted host access |
+| C07 | Container publishing policy | Benign listener bound outside approved local policy; outer guard retained |
+| C08 | PostgreSQL binding policy | Synthetic service, no data or public database reachability |
+| C09 | Redis binding policy | Synthetic service, no data or public database reachability |
+| C10 | Provider firewall and external scope policy | Controlled benign listener and independently authorized external probe; preserve outer guard |
+
+C10 may map to separate provider and IPv4/IPv6 controls. Do not force exactly ten failed controls if a single scenario intentionally has multiple assertions or controls: require the exact independent expected set. All ten cases require one-to-one mutation mapping or documented shared dependencies. The external guard is never part of the insecure delta. Separate coverage of provider firewall attachment, rule scope, both address families and denied/missing credentials; not all of those belong to the ten policy-violation cases.
+
+## Execution batches and acceptance
+
+C1 (offline IaC): select lab lifecycle approach after both research results. Implement OpenTofu configuration with pinned provider and lockfile; test format/validate, mock plans, resource caps, private administration and guard invariants with no credentials. No apply workflow enabled by default.
+
+C2 (host audit): replace fixture-only host inventory with effective SSH/OS/container/database controls, prove exact read-command privileges and SSH trust, verify scoped before/after target snapshots. Include a real isolated SSH outage test; do not treat missing-profile simulation as equivalent. Do not make policy checks depend on configuration playbooks.
+
+C3 (collector adapters): read-only Hetzner and external Nmap facts with independent expected identity and actual collection times, safe typed projections and canaries per adapter, exact destination/family/ports/vantage and explicit handling of filtered/unscanned states. No live provider credentials in fixture tests.
+
+C4 (authorized full lab): require explicit approval of maximum resource count, TTL and spend, verify readiness, then audit hardened and noncompliant targets with identical policy. Require exact expected outcomes, compare scoped before/after state (excluding documented volatile counters/logs), publish only safe artifacts, destroy on normal success/failure and verify zero owned resources. A separately scheduled TTL janitor covers runner loss; it must operate only on explicitly owned lab resources. Do not run paid infrastructure without authorization.
+
+C5 (closeout): record actual versions, report hashes, scope and CI evidence, outstanding limitations and remaining production controls. The synthetic Phase B closeout is not proof of real VPS readiness. No release or merge decision is implied.
+
+## Blocking decisions
+
+- Complete the Kitchen research rerun, compare with Molecule and Bash baseline, record ADR-005 (proposed until evidence and maintainer review).
+- Verify provider/version pins and actual private networking/guard implementation in offline tests.
+- Confirm the exact independent identity trust bootstrap and external dual-stack probe source before any live audit.
+- Approve paid cloud usage separately. No token, cloud project, VM or firewall has been created by this design.

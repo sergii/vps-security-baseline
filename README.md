@@ -8,5 +8,6 @@ Reusable executable security specification for VPS infrastructure. Architecture 
 - [Phase A results and instructions](docs/PHASE-A.md)
 - [Phase B results and contract](docs/PHASE-B.md)
 - [Laboratory framework research](docs/LAB-FRAMEWORKS.md)
+- [Phase C laboratory design](docs/PHASE-C.md)
 
 Run `make phase-a` on a Linux/macOS Docker host with access to Docker Hub and GitHub. It uses synthetic controls and creates no cloud resources. Artifacts are written under `artifacts/phase-a.*/`. `make test` runs local verifier unit tests (Ruby required only for this developer shortcut; the actual Phase A verifier runs using packaged Ruby).
