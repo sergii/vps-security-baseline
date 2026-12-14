@@ -1,0 +1,51 @@
+name: Phase C4a - composite integration
+on:
+  push:
+    paths:
+      - 'scripts/audit_run.rb'
+      - 'scripts/strict_json.rb'
+      - 'scripts/summarize.rb'
+      - 'scripts/phase-c-*.sh'
+      - 'profiles/**'
+      - 'collectors/**'
+      - 'tests/acceptance/phase-c/**'
+      - 'tests/unit/audit_run_test.rb'
+      - '.github/workflows/phase-c-integration.yml'
+  pull_request:
+    paths:
+      - 'scripts/audit_run.rb'
+      - 'scripts/strict_json.rb'
+      - 'scripts/summarize.rb'
+      - 'scripts/phase-c-*.sh'
+      - 'profiles/**'
+      - 'collectors/**'
+      - 'tests/acceptance/phase-c/**'
+      - 'tests/unit/audit_run_test.rb'
+      - '.github/workflows/phase-c-integration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install lab dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nmap ruby-rexml
+      - name: Finalizer regression tests
+        run: ruby tests/unit/audit_run_test.rb
+      - name: Run fresh independent stages and composite acceptance
+        run: bash scripts/phase-c-integration.sh
+      - name: Upload normalized synthetic summaries
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase-c-integration
+          path: artifacts/phase-c.integration.*/
+          if-no-files-found: warn
+          retention-days: 7
