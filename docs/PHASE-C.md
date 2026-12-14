@@ -1,6 +1,6 @@
 # Phase C - Real VPS laboratory acceptance
 
-Status: C1 offline acceptance merged; C2 host container acceptance in progress. Live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
+Status: C1 and C2 acceptance merged; C3 collector fixture acceptance in progress. Live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
 
 Architecture v3 remains unchanged. Phase A/B synthetic acceptance passed. This laboratory tests the auditor, not a production hardening product. No real target is weakened. Do not execute a cloud apply from untrusted CI.
 
@@ -83,3 +83,11 @@ C2a [49405494769](https://github.com/sergii/vps-security-baseline/actions/runs/4
 Docker Engine candidate checks actual inspect records for two running harmless workloads without published ports and two created-but-never-started port mapping configurations. The fixture manager validates expected container IDs and projects only typed HostConfig fields; Cinc receives no Docker socket, no raw inspect, no environment or secrets. The strict workload privilege policy requires no privileged flag, no-new-privileges and cap-drop ALL without additions. Publishing policy checks configured loopback addresses, not reachability; the non-loopback mapping is never activated. The Engine is the hosted lab runner, not a nested target daemon. Missing projection is ERROR. Live target Docker inventory/binding and provider-safe adapter remain required before production compliance claims. Both C2b stages pending CI.
 
 First extended host run [49406970388](https://github.com/sergii/vps-security-baseline/actions/runs/49406970388) detected that the PostgreSQL fixture mutation had not applied: dash does not expand the glob in the redirection target. The hardened case passed and the independent inventory rejected the noncompliant case because both PostgreSQL controls remained PASS. Fix the version-specific path and fail-fast fixture shell; do not change expected results.
+
+## C2 closeout
+
+PR #2 merged at 46b5c575b6628d2b3b0a76148b08bebe5fa6ec06 after all six push and PR workflows passed. The C2 container acceptance scope is complete, not actual VPS readiness. Firewall coverage is default chain policy only; Docker inventory is fixture Engine configuration; service bindings are real but isolated. Actual VM scope and privilege confirmation remain open.
+
+## C3a collector acceptance candidate
+
+Read-only HTTP GET against a loopback-only Hetzner API simulator; compare server ID, IPv4 and IPv6 prefix to independent expected descriptor, project attachment ID/status and ingress-rule count only. Strict policy: exactly the required applied guard, no ingress rules. No real API credentials or live API endpoint. Actual dual-stack Nmap scans are restricted to two loopback ports on the disposable runner; no external probe claim. Explicit port observations are kept; aggregated extraports are deliberately not inferred. Separate per-port availability gates retain an independent open-port FAIL even if another port is filtered or unscanned. Test real HTTP authorization denial, real Nmap results plus deterministic XML cases, stale/malformed/contradictory evidence, missing file/token, unbound identity, and unavailable collector. Synthetic secret canary is kept outside all published evidence; check native logs and summaries before publication. The fixture context is independently generated before collection, but live provider-to-SSH identity binding and external probe routing are not yet implemented. C3a pending CI; do not claim real cloud readiness.

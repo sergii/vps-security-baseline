@@ -1,0 +1,162 @@
+# frozen_string_literal: true
+require 'fileutils'
+require_relative '../../../collectors/cloud-network'
+require_relative '../../../scripts/summarize'
+require 'securerandom'
+
+module CollectorCases
+  module_function
+  NAMES = %w[provider ipv4 ipv6].freeze
+  CASES = %w[healthy exposed filtered mixed stale wrong-target missing-token denied missing-file unavailable malformed unbound omitted].freeze
+
+  def context(name, variant)
+    scope = name == 'provider' ? { 'guard_id' => variant == 'exposed' ? 224 : 223, 'kind' => 'provider-guard' } :
+      { 'family' => name, 'target' => name == 'ipv4' ? '127.0.0.1' : '::1', 'protocol' => 'tcp', 'ports' => [18080, 18081], 'vantage' => 'runner-loopback-fixture' }
+    identity = name == 'provider' ? { 'provider_server_id' => variant == 'exposed' ? 124 : 123,
+      'public_ipv4' => '203.0.113.5', 'public_ipv6_prefix' => '2001:db8::/64' } : { 'scan_address' => scope['target'] }
+    { 'collector' => { 'name' => name, 'version' => '1' }, 'run_id' => SecureRandom.hex(12),
+      'started_at' => Time.now.utc.iso8601(6), 'max_ttl_seconds' => 120,
+      'target_identity' => identity, 'scope' => scope, 'identity_binding_verified' => true }
+  end
+
+  def generate(dir, port)
+    contexts = NAMES.to_h { |name| [name, context(name, 'healthy')] }
+    observed = {}
+    NAMES.each do |name|
+      c = contexts[name]
+      observed[name] = if name == 'provider'
+        CloudNetwork.provider(c, port, ENV.fetch('C3_CANARY'))
+      else
+        CloudNetwork.nmap(c, File.read(File.join(dir, "#{name}.xml")), 0)
+      end
+      raise "collector failed: #{name}" unless observed[name]['status'] == 'ok'
+      if name != 'provider'
+        raise "unexpected live port observations: #{name}" unless observed[name]['data']['ports']['18080'] == 'open'
+        # A single aggregated closed port may be omitted by Nmap; don't infer it.
+      end
+    end
+    # Healthy case uses a separate genuine scan after the listener is stopped;
+    # for deterministic omitted-port handling, XML fixtures are explicit below.
+    CASES.each do |variant|
+      path = File.join(dir, variant)
+      FileUtils.mkdir_p(path, mode: 0o700)
+      NAMES.each do |name|
+        c = Marshal.load(Marshal.dump(contexts[name]))
+        e = Marshal.load(Marshal.dump(observed[name]))
+        if name == 'provider' && variant == 'exposed'
+          c = context(name, 'exposed')
+          e = CloudNetwork.provider(c, port, ENV.fetch('C3_CANARY'))
+        elsif name == 'provider' && %w[missing-token denied].include?(variant)
+          e = CloudNetwork.provider(c, port, variant == 'denied' ? 'invalid-fixture-token' : nil)
+        elsif name != 'provider'
+          # Deterministic native XML inputs supplement the real loopback scan.
+          states = case variant
+                   when 'exposed' then %w[open closed]
+                   when 'filtered' then %w[filtered closed]
+                   when 'mixed' then %w[open filtered]
+                   when 'omitted' then ['closed']
+                   else %w[closed closed]
+                   end
+          family = c['scope']['family']
+          addr = c['scope']['target']
+          ports = states.each_with_index.map { |s, i| "<port protocol='tcp' portid='#{18080+i}'><state state='#{s}'/></port>" }.join
+          xml = "<nmaprun scanner='nmap'><host><status state='up'/><address addr='#{addr}' addrtype='#{family}'/><ports>#{ports}</ports></host><runstats><finished exit='success'/></runstats></nmaprun>"
+          e = CloudNetwork.nmap(c, xml, 0)
+        end
+        if name == 'ipv6'
+          case variant
+          when 'stale' then e['collected_at'] = (Time.now.utc - 3600).iso8601(6)
+          when 'wrong-target' then e['target_identity']['scan_address'] = '2001:db8::9'
+          when 'unavailable' then e = CloudNetwork.nmap(c, '', 1)
+          when 'malformed' then e = CloudNetwork.nmap(c, '<broken', 0)
+          when 'unbound' then c['identity_binding_verified'] = false
+          end
+        end
+        c['evaluated_at'] = Time.now.utc.iso8601(6)
+        File.write(File.join(path, "#{name}.context.json"), JSON.generate(c))
+        next if variant == 'missing-file' && name == 'ipv6'
+        File.write(File.join(path, "#{name}.json"), JSON.generate(e))
+      end
+    end
+    # Evaluate the actual open-port observations separately, including any
+    # omitted aggregated ports, without substituting synthetic states.
+    path = File.join(dir, 'live')
+    FileUtils.mkdir_p(path)
+    NAMES.each do |name|
+      c = contexts[name]
+      c['evaluated_at'] = Time.now.utc.iso8601(6)
+      File.write(File.join(path, "#{name}.context.json"), JSON.generate(c))
+      File.write(File.join(path, "#{name}.json"), JSON.generate(observed[name]))
+    end
+  end
+
+  def inventory
+    NAMES.flat_map do |name|
+      specs = [
+        ["#{name}-integrity", "#{name} evidence integrity is valid", :integrity, []],
+        ["#{name}-available", "#{name} evidence availability is complete", :availability, ["#{name}-integrity"]]
+      ]
+      if name == 'provider'
+        specs << ['provider-guard-policy', 'provider guard policy has only the required applied guard with no ingress rules', nil, %w[provider-integrity provider-available]]
+      else
+        [18080, 18081].each do |p|
+          specs << ["#{name}-#{p}-observed", "#{name} port #{p} observation is definitive", :availability, ["#{name}-integrity", "#{name}-available"]]
+          specs << ["#{name}-#{p}-policy", "#{name} port #{p} policy is closed", nil, ["#{name}-integrity", "#{name}-available", "#{name}-#{p}-observed"]]
+        end
+      end
+      specs.map do |id, label, gate, deps|
+        spec = { profile: 'vps-cloud-network', id: id, layer: name == 'provider' ? 'provider' : 'network', required: true, assertion_count: 1, assertion_labels: [[label]] }
+        spec[:gate] = gate if gate
+        spec[:requires] = deps.map { |d| ['vps-cloud-network', d] } unless deps.empty?
+        spec
+      end
+    end
+  end
+
+  def verify(dir)
+    (CASES + ['live']).each do |name|
+      expected = inventory.to_h { |i| [i[:id], 'PASS'] }
+      case name
+      when 'exposed'
+        expected['provider-guard-policy'] = 'FAIL'
+        %w[ipv4 ipv6].each { |n| expected["#{n}-18080-policy"] = 'FAIL' }
+      when 'filtered', 'mixed', 'omitted'
+        %w[ipv4 ipv6].each do |n|
+          p = name == 'filtered' ? 18080 : 18081
+          expected["#{n}-#{p}-observed"] = expected["#{n}-#{p}-policy"] = 'MISSING_EVIDENCE'
+          expected["#{n}-18080-policy"] = 'FAIL' if name == 'mixed'
+        end
+      when 'stale', 'missing-file', 'unavailable', 'unbound', 'wrong-target', 'malformed'
+        status = %w[wrong-target malformed].include?(name) ? 'ERROR' : 'MISSING_EVIDENCE'
+        expected.keys.grep(/\Aipv6-/).each { |k| expected[k] = status unless k == 'ipv6-integrity' && status != 'ERROR' }
+      when 'missing-token', 'denied'
+        expected['provider-available'] = expected['provider-guard-policy'] = 'MISSING_EVIDENCE'
+      when 'live'
+        %w[ipv4 ipv6].each do |n|
+          expected["#{n}-18080-policy"] = 'FAIL'
+          # Only the second port can be aggregated in this two-port scan.
+          facts = JSON.parse(File.read(File.join(dir, "#{name}.#{n}.facts.json")))
+          state = facts.fetch('data').fetch('ports')['18081']
+          raise 'unexpected live second port' unless state.nil? || state == 'closed'
+          if state.nil?
+            expected["#{n}-18081-observed"] = expected["#{n}-18081-policy"] = 'MISSING_EVIDENCE'
+          end
+        end
+      end
+      code = expected.value?('ERROR') ? 1 : expected.value?('FAIL') ? 2 : expected.value?('MISSING_EVIDENCE') ? 3 : 0
+      report = JSON.parse(File.read(File.join(dir, "#{name}.json")))
+      native = Integer(File.read(File.join(dir, "#{name}.exit")))
+      findings = AuditSummary.normalize(report: report, expected: inventory, native_exit: native, as_of: Date.today)
+      summary = AuditSummary.aggregate(findings, scope: 'collector-loopback-fixture')
+      actual = findings.to_h { |i| [i[:id], i[:status]] }
+      raise "#{name}: expected #{expected}, got #{actual}" unless actual == expected && summary[:exit_code] == code && findings.size == expected.size
+      File.write(File.join(dir, "#{name}.summary.json"), JSON.pretty_generate(summary))
+      puts "PASS #{name}: exact outcomes, canonical exit #{code}"
+    end
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  mode, dir, port = ARGV
+  mode == 'generate' ? CollectorCases.generate(dir, Integer(port)) : CollectorCases.verify(dir)
+end
