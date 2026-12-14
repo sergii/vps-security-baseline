@@ -52,6 +52,11 @@ module AuditSummary
     assertions = results.map { |result| assertion_status(result, waived) }
     # A permitted waiver replaces the assertions with one native skip.
     coverage_ok = waived || results.size == expected.fetch(:assertion_count)
+    if expected[:assertion_labels] && !waived && results.none? { |r| r.is_a?(Hash) && r['status'] == 'skipped' }
+      actual_labels = results.map { |r| r.is_a?(Hash) ? r['code_desc'] : nil }
+      coverage_ok &&= actual_labels.all? { |l| l.is_a?(String) } &&
+        expected[:assertion_labels].any? { |labels| labels.sort == actual_labels.sort }
+    end
     status = if !coverage_ok || assertions.include?('ERROR')
                'ERROR'
              elsif assertions.include?('FAIL')
@@ -65,9 +70,12 @@ module AuditSummary
                'ERROR'
              end
     reason = !coverage_ok ? 'assertion_coverage_mismatch' : 'native_result'
-    if expected[:gate] && status == 'FAIL'
-      status = expected[:gate] == :availability ? 'MISSING_EVIDENCE' : 'ERROR'
-      assertions = assertions.map { |s| s == 'FAIL' ? status : s }
+    if expected[:gate] && assertions.include?('FAIL')
+      # A gate failure is not a confirmed security-policy violation, even
+      # when its assertion coverage is malformed.
+      mapped = expected[:gate] == :availability && status == 'FAIL' ? 'MISSING_EVIDENCE' : 'ERROR'
+      status = mapped
+      assertions = assertions.map { |s| s == 'FAIL' ? mapped : s }
       reason = 'gate_failed'
     end
     finding(expected, status, reason, assertions)

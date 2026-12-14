@@ -60,6 +60,19 @@ class SummaryTest < Minitest::Test
     assert_equal 1, summary(report(control([result('passed'), result('passed')])), 0)[:exit_code]
   end
 
+  def test_same_count_wrong_assertion_rejected
+    spec = SPEC.merge(assertion_labels: [['expected check']])
+    assert_equal 1, summary(report(control([result('passed', code_desc: 'substituted check')])), 0, spec)[:exit_code]
+    assert_equal 0, summary(report(control([result('passed', code_desc: 'expected check')])), 0, spec)[:exit_code]
+  end
+
+  def test_malformed_gate_failure_not_policy_violation
+    spec = SPEC.merge(gate: :availability, assertion_count: 2)
+    s = summary(report(control([result('failed')])), 100, spec)
+    assert_equal 1, s[:exit_code]
+    refute s[:confirmed_violation]
+  end
+
   def test_native_process_failure_cannot_become_green
     assert_equal 1, summary(report(control([result('passed')])), 125)[:exit_code]
   end

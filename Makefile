@@ -7,6 +7,7 @@ test:
 	ruby tests/unit/summary_test.rb
 	ruby tests/unit/evidence_contract_test.rb
 	ruby tests/unit/audit_run_test.rb
+	ruby tests/unit/fixture_projection_test.rb
 
 .PHONY: phase-a-remote
 phase-a-remote:
@@ -19,3 +20,7 @@ phase-b-evidence:
 .PHONY: phase-b-audit
 phase-b-audit:
 	ruby tests/acceptance/phase-b/audit_cases.rb
+
+.PHONY: phase-b-secrets
+phase-b-secrets:
+	bash scripts/phase-b-secrets.sh

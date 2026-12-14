@@ -11,11 +11,22 @@ module EvidenceCases
     [PROFILE, id]
   end
 
+  ASSERTION_LABELS = {
+    'evidence-integrity' => [['integrity gate is valid']],
+    'evidence-available' => [['availability gate is satisfied']],
+    'network-listener-policy' => [['listener policy is satisfied']],
+    'privilege-gate' => [['synthetic privilege observation is authorized']],
+    'privileged-observation' => [['privileged observation is satisfied']],
+    'feature-applicability' => [['feature applicability is applicable'], ['feature applicability is not applicable']],
+    'feature-policy' => [['feature policy is satisfied']],
+    'independent-host-policy' => [['independent policy is satisfied']]
+  }.freeze
+
   def inventory
     %w[evidence-integrity evidence-available network-listener-policy privilege-gate privileged-observation
        feature-applicability feature-policy independent-host-policy].map do |id|
       spec = { profile: PROFILE, id: id, layer: id == 'independent-host-policy' ? 'host' : 'evidence',
-               required: true, assertion_count: 1 }
+               required: true, assertion_count: 1, assertion_labels: ASSERTION_LABELS.fetch(id) }
       case id
       when 'evidence-integrity', 'privilege-gate', 'feature-applicability'
         spec[:gate] = :integrity
