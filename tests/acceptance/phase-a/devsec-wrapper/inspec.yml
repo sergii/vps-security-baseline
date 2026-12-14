@@ -1,0 +1,8 @@
+name: phase-a-devsec-wrapper
+title: Selected DevSec and SSH transport acceptance
+version: 0.1.0
+depends:
+  - name: linux-baseline
+    path: ../linux-baseline
+  - name: ssh-baseline
+    path: ../ssh-baseline

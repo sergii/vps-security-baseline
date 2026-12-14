@@ -17,6 +17,8 @@ jobs:
         run: make test
       - name: Execute Cinc acceptance harness
         run: bash scripts/phase-a.sh
+      - name: DevSec and isolated SSH acceptance
+        run: bash scripts/phase-a-remote.sh
       - name: Upload synthetic acceptance evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

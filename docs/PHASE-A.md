@@ -1,6 +1,6 @@
 # Phase A - engine acceptance
 
-Status: harness prepared; real runtime execution not yet verified. Do not start Phase B based on synthetic unit tests alone.
+Status: synthetic runtime acceptance passed; real DevSec and SSH integration pending.
 
 ## Run
 
@@ -40,3 +40,9 @@ Phase A remains open until all acceptance criteria in ADR-001 pass. Phase C labo
 - Native observations: pass=0; fail=100; unknown skip=101; assertion exception=100 (explicit exception field); run:false waiver=101 (marker absent, skipped_due_to_waiver=true); run:true waiver=100 (marker present, failed assertion, skipped_due_to_waiver=false); expired waiver=100; resources=0; wrapper=0.
 - Packaged Ruby path: /opt/cinc-auditor/embedded/bin/ruby. Phase B must distinguish an exception from a normal failed assertion even though both return native 100, and distinguish inherited metadata-only records from executed instances.
 - Wrapper verifier now requires exactly one executed dependency record in its named profile; it allows at most one empty metadata alias in the wrapper. Unexpected duplicate execution still fails. Re-run required. Real DevSec and SSH acceptance are still open.
+
+## Isolated DevSec and SSH acceptance
+
+Synthetic runtime acceptance passed in [run 49374891594](https://github.com/sergii/vps-security-baseline/actions/runs/49374891594). The next gate uses a disposable Ubuntu container with no published ports, an internal Docker network and temporary SSH keys. It downloads the exact reviewed DevSec commits and vendors local profile dependencies before read-only execution. The selected controls are os-01, os-03, sshd-04 and sshd-05, plus a remote user/marker/OS assertion. All selected controls must actually execute and pass, all others must remain unexecuted. A negative run with a deliberately wrong trusted host key must fail with a host-key-specific error. No real VPS, cloud credentials or secrets are used. Docker fixture base digest and dependency lock are recorded per run; fixture packages are not a reproducible production OS snapshot. Phase C still verifies real VM and provider behavior. Resource packs beyond the selected controls are not validated by this test.
+
+Run separately with `make phase-a-remote`. Pending actual CI result.

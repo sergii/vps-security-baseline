@@ -4,3 +4,7 @@ phase-a:
 
 test:
 	ruby tests/unit/phase_a_check_test.rb
+
+.PHONY: phase-a-remote
+phase-a-remote:
+	bash scripts/phase-a-remote.sh
