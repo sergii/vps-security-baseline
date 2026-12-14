@@ -67,8 +67,13 @@ docker run --rm --platform "$platform" --user "$(id -u):$(id -g)" -e HOME=/tmp -
 test -s "$tmp/stage/wrapper/inspec.lock"
 cp "$tmp/stage/wrapper/inspec.lock" "$out/inspec.lock"
 run+=(-v "$tmp/stage:/stage:ro")
-# Both tests use the same isolated SSH target and auditor image. Only the trust anchor changes.
-for mode in devsec-ssh wrong-host-key; do
+# The mutation affects only this disposable fixture, never an external VPS.
+for mode in devsec-ssh insecure-permissions wrong-host-key; do
+  if [[ $mode == insecure-permissions ]]; then
+    docker exec "$name-target" chmod 644 /etc/ssh/sshd_config
+  elif [[ $mode == wrong-host-key ]]; then
+    docker exec "$name-target" chmod 600 /etc/ssh/sshd_config
+  fi
   known="$tmp/keys/known_hosts"
   [[ $mode != wrong-host-key ]] || known="$tmp/keys/wrong_hosts"
   code=0

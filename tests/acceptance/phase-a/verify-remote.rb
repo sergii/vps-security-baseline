@@ -24,6 +24,36 @@ expected.each do |name, ids|
 end
 unexpected = profiles.reject { |p| expected.key?(p['name']) }.flat_map { |p| p.fetch('controls') }.select { |c| !Array(c['results']).empty? }
 PhaseA.require_true(unexpected.empty?, 'unexpected executed dependency controls')
+# The same wrapper must detect the known permission mutation without collateral failures.
+mutation = JSON.parse(File.read(File.join(dir, 'insecure-permissions.json')))
+mutation_code = Integer(File.read(File.join(dir, 'insecure-permissions.exit')))
+PhaseA.require_true(mutation_code == 100, "expected native policy failure, got #{mutation_code}")
+def executed_controls(report)
+  report.fetch('profiles').flat_map do |p|
+    p.fetch('controls').filter_map do |c|
+      next if Array(c['results']).empty?
+      [[p.fetch('name'), c.fetch('id')], c.fetch('results')]
+    end
+  end
+end
+
+baseline_records = executed_controls(report)
+mutant_records = executed_controls(mutation)
+PhaseA.require_true(mutant_records.map(&:first).sort == baseline_records.map(&:first).sort, 'mutation changed executed control coverage')
+baseline = baseline_records.to_h
+expected_failure = ['ssh-baseline', 'sshd-05']
+expected_assertions = [
+  'File /etc/ssh/sshd_config is expected not to be readable by group',
+  'File /etc/ssh/sshd_config is expected not to be readable by other'
+].sort
+mutant_records.each do |id, results|
+  PhaseA.require_true(results.map { |r| r.fetch('code_desc') }.sort == baseline.fetch(id).map { |r| r.fetch('code_desc') }.sort, "mutation changed assertion coverage for #{id}")
+  PhaseA.require_true(results.none? { |r| r['exception'] || !%w[passed failed].include?(r['status']) }, "unexpected execution error or skip in #{id}")
+  failures = results.select { |r| r['status'] == 'failed' }.map { |r| r.fetch('code_desc') }.sort
+  PhaseA.require_true(failures == (id == expected_failure ? expected_assertions : []), "unexpected mutation results for #{id}: #{failures}")
+end
+puts 'PASS insecure-permissions: exactly sshd-05 failed (two expected assertions)'
+
 bad = Integer(File.read(File.join(dir, 'wrong-host-key.exit')))
 PhaseA.require_true(bad != 0, 'wrong SSH host key unexpectedly accepted')
 log = File.read(File.join(dir, 'wrong-host-key.log'))
