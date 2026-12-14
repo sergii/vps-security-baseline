@@ -28,3 +28,11 @@ Proposed initial cases: effective SSH password/root settings, updates, host fire
 - Create resources in a dedicated lab project with run IDs, resource caps and bounded scan scope. Verify readiness and expected identities. Audit both targets. Save safe artifacts, destroy resources even on failures, and use an independent TTL janitor to cover cancellation or runner loss. Require explicit approval before paid cloud runs; no provider credentials in untrusted PR jobs.
 
 Proposed future interface: `make lab-up`, `make lab-test`, `make lab-down`, `make lab`. These commands are not implemented in Phase A. No new audit engine, automatic remediation product, or provider support is introduced.
+
+## Research backlog: lab lifecycle frameworks (before Phase C)
+
+Evaluate [Ansible Molecule](https://github.com/ansible/molecule) and [Test Kitchen](https://github.com/test-kitchen/test-kitchen), alongside the existing Bash/Docker approach and Docker Compose. Do not adopt either framework during Phase B. These are potential laboratory orchestrators, not additional compliance engines. Cinc remains the sole security verifier.
+
+Compare maintained releases, licensing, dependency footprint, support for Ubuntu containers and real VMs/Hetzner (including external OpenTofu provisioning), reusable Ansible roles, native Cinc reporter and exact exit-code preservation, SSH identity verification, secure/insecure and single-mutation scenarios, idempotence checks, parallel isolation, deterministic cleanup including canceled jobs, artifact collection, reproducibility of image/package/dependency versions, and local/CI developer experience. Test Kitchen's InSpec verifier compatibility with pinned Cinc must be demonstrated, not assumed. Check Molecule's supported provisioner/driver and external verifier interfaces. Measure actual runtime and compare maintenance burden against the current scripts.
+
+Acceptance of this research: document a small end-to-end spike for each viable candidate using the same existing SSH permissions mutation; both positive and negative targets must match exact expected controls and leave no resources or credentials behind. Record a decision before Phase C provisioning implementation. Prefer the simplest existing tool that meets the requirements; no commitment to either framework. Keep full VPS-only checks separate from container checks.

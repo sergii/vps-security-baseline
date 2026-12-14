@@ -1,6 +1,6 @@
 # Phase A - engine acceptance
 
-Status: synthetic runtime acceptance passed; real DevSec and SSH integration pending.
+Status: Phase A runtime acceptance passed on 2026-12-14. Phase B begins; packaged execution of its future summarizer is a Phase B integration gate.
 
 ## Run
 
@@ -12,7 +12,7 @@ The script uses the exact candidate Cinc OCI digest on linux/amd64, checks the a
 
 The fixtures cover passing, failing, unknown skip, assertion exception, active run:false waiver (observable marker must remain absent), active run:true waiver (marker must exist), expired waiver, native command/file/JSON/XML resources, and synthetic dependency-wrapper inclusion/exclusion. Native 100/101 mappings are observed and recorded, not presumed; the acceptance gate requires distinct codes for fail and skip, and an unexpected result blocks completion. The strict verifier is not the Phase B summarizer. Inspect real exception metadata and run:true waiver semantics before finalizing ADR-003 mapping. Unit tests exercise only the harness against synthetic native-shaped data.
 
-## Remaining mandatory acceptance
+## Original acceptance checklist (historical)
 
 - Run the Docker harness on a real Docker runner; inspect native reports, especially exception and waiver metadata, and correct fixtures against actual behavior where necessary. Do not relax fail-closed requirements to get a green build.
 - Review and test pinned DevSec Linux and SSH wrapper controls (candidate commits recorded below); verify dependency locking, inclusion/exclusion, resource availability and supported resource packs. The wrapper and SSH transport smoke test are not implemented in this initial harness.
@@ -23,7 +23,7 @@ Candidate DevSec revisions (GitHub metadata and source inspected; not executed):
 - Linux 2.11.0: [a9e6ad61d819c248bc2400d7750b3e2632dd0db2](https://github.com/dev-sec/linux-baseline/commit/a9e6ad61d819c248bc2400d7750b3e2632dd0db2). Candidate selected `os-01` and `os-03` (file checks); inspect dependencies before inclusion.
 - SSH 2.8.1: [975dff3caa1e6d912ae52be1f82318c9e42bedfa](https://github.com/dev-sec/ssh-baseline/commit/975dff3caa1e6d912ae52be1f82318c9e42bedfa). Candidate `sshd-04` and `sshd-05` (permissions); exclude static authentication controls that conflict with effective SSH semantics.
 
-Phase A remains open until all acceptance criteria in ADR-001 pass. Phase C laboratory is documented in TESTING.md; it is intentionally not implemented here.
+Phase A runtime gate closed by the final CI run documented below; production-specific resource packs and the Phase B summarizer remain subject to later acceptance. Phase C laboratory is documented in TESTING.md; it is intentionally not implemented here.
 
 ## Initial local execution record
 
@@ -50,3 +50,7 @@ Run separately with `make phase-a-remote`. Pending actual CI result.
 ## Remote findings and first mutation (2026-12-14)
 
 [Run 49376776358](https://github.com/sergii/vps-security-baseline/actions/runs/49376776358) successfully connected as the unprivileged audit account, executed the remote identity control and all four selected DevSec controls, and rejected the incorrect host key with native exit 1 and fingerprint mismatch. Linux os-01/os-03 and SSH sshd-04 passed. SSH sshd-05 correctly failed two assertions because the fixture used mode 0644 instead of the selected policy's 0600. This is a fixture configuration error, not an engine compatibility failure. The wrapper returned native 100. The hardened fixture now uses mode 0600; a separate mutation run changes only that file to 0644 and requires exactly the two observed assertion failures in sshd-05, with identical control/assertion coverage and no skips or execution errors. The file is restored before the negative host-key test. All actions are inside the disposable isolated target. The expanded suite remains pending a clean CI run.
+
+## Phase A closeout
+
+[Full green run 49381173963](https://github.com/sergii/vps-security-baseline/actions/runs/49381173963) at commit c5e67abf2ead854e6e317dcd846756a34db3b0b6: 14 unit tests, 10 synthetic acceptance checks and 7 remote acceptance checks passed. Cinc 7.3.4, embedded Ruby 3.4.11. All five remote controls passed (four selected DevSec controls and remote identity). Exact mutation: native exit 100, only sshd-05 failed with two expected assertions; coverage unchanged. Wrong host key: native exit 1 with fingerprint mismatch. Dependency lock generated and read-only profile execution succeeded. No paid VPS. This confirms the selected resources, not all DevSec controls, VM/kernel/firewall behavior or every privilege model. Carry the native report contract into Phase B. Verify the production summarizer in the same runtime in Phase B, rather than claiming it was implemented in Phase A.
