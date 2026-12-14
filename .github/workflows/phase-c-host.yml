@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - 'profiles/host/**'
+      - 'profiles/docker/**'
+      - 'collectors/docker-fixture-projection.rb'
+      - 'scripts/phase-c-docker.sh'
       - 'tests/acceptance/phase-c/**'
       - 'scripts/phase-c-host.sh'
       - 'scripts/summarize.rb'
@@ -10,6 +13,9 @@ on:
   pull_request:
     paths:
       - 'profiles/host/**'
+      - 'profiles/docker/**'
+      - 'collectors/docker-fixture-projection.rb'
+      - 'scripts/phase-c-docker.sh'
       - 'tests/acceptance/phase-c/**'
       - 'scripts/phase-c-host.sh'
       - 'scripts/summarize.rb'
@@ -27,11 +33,16 @@ jobs:
           persist-credentials: false
       - name: Live SSH container acceptance
         run: bash scripts/phase-c-host.sh
+      - name: Docker Engine workload configuration acceptance
+        if: success() || failure()
+        run: bash scripts/phase-c-docker.sh
       - name: Upload synthetic results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: phase-c-host
-          path: artifacts/phase-c.host.*/
+          path: |
+            artifacts/phase-c.host.*/
+            artifacts/phase-c.docker.*/
           if-no-files-found: warn
           retention-days: 7
