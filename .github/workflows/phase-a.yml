@@ -19,6 +19,12 @@ jobs:
         run: bash scripts/phase-a.sh
       - name: DevSec and isolated SSH acceptance
         run: bash scripts/phase-a-remote.sh
+      - name: Phase B1 - normalize actual native reports
+        run: |
+          shopt -s nullglob
+          reports=(artifacts/phase-a.*/acceptance.json)
+          test "${#reports[@]}" -eq 1
+          bash scripts/phase-b.sh "$(dirname "${reports[0]}")"
       - name: Upload synthetic acceptance evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

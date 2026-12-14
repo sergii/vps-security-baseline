@@ -4,6 +4,7 @@ phase-a:
 
 test:
 	ruby tests/unit/phase_a_check_test.rb
+	ruby tests/unit/summary_test.rb
 
 .PHONY: phase-a-remote
 phase-a-remote:
