@@ -1,0 +1,46 @@
+name: Phase C3 - collector acceptance
+on:
+  push:
+    paths:
+      - 'collectors/cloud-network.rb'
+      - 'profiles/cloud-network/**'
+      - 'tests/acceptance/phase-c/collector-*'
+      - 'scripts/phase-c-collectors.sh'
+      - 'scripts/summarize.rb'
+      - '.github/workflows/phase-c-collectors.yml'
+  pull_request:
+    paths:
+      - 'collectors/cloud-network.rb'
+      - 'profiles/cloud-network/**'
+      - 'tests/acceptance/phase-c/collector-*'
+      - 'scripts/phase-c-collectors.sh'
+      - 'scripts/summarize.rb'
+      - '.github/workflows/phase-c-collectors.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collectors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install laboratory tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nmap ruby-rexml
+          nmap --version
+          ruby --version
+          ruby -rrexml/document -e 'puts REXML::VERSION'
+      - name: Collector contract and native Cinc acceptance
+        run: bash scripts/phase-c-collectors.sh
+      - name: Upload verified projected evidence
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase-c-collectors
+          path: artifacts/phase-c.collectors.*/
+          if-no-files-found: error
+          retention-days: 7
