@@ -1,6 +1,6 @@
 # Phase C - Real VPS laboratory acceptance
 
-Status: C0 design complete; C1a offline model implemented, CI pending. Live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
+Status: C1 offline acceptance merged; C2 host container acceptance in progress. Live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
 
 Architecture v3 remains unchanged. Phase A/B synthetic acceptance passed. This laboratory tests the auditor, not a production hardening product. No real target is weakened. Do not execute a cloud apply from untrusted CI.
 
@@ -65,3 +65,21 @@ The candidate lock is copied from actual CI artifact 16808284904 (run 4939539285
 Candidate run 49403006214 stopped at formatting before plans. Formatting corrected and diff enabled for diagnostics. The batch now explicitly runs a second private pair that exits with code 42 after both targets are created, and independently inspects all named resources after the EXIT trap. This is local failure cleanup, not a live cloud janitor.
 
 Run [49403262436](https://github.com/sergii/vps-security-baseline/actions/runs/49403262436) passed strict readonly initialization, schema validation, nine TTL tests, two verified private SSH sessions, cross-network isolation and both normal/error cleanup. Mock planning failed because randomly generated string IDs were not convertible to numeric network IDs. Override only computed IDs with distinct numeric strings and assert guard/subnet attachments. Cloud-init schema rendering follows the plan tests and has not yet run.
+
+## C1 closeout
+
+PR #1 merged into phase-a (bc158416e6db87f7342e609652ec05dc013360e7) after green push and PR C1/A/B checks. C1 offline scope: seven mock plans, nine lease tests, rendered cloud-init schema, trusted private SSH, cross-network isolation and normal/error cleanup. Real provider operations remain deferred.
+
+## C2 host container acceptance candidate
+
+The host profile now reads effective on-disk SSH configuration via the actual privileged sshd -T command plus independently specified Match contexts, config mode, effective APT periodic settings, and TCP listener scope. The independent inventory verifies exact labels, gate skips and canonical outcomes. Two internal-network containers share a base and have separate keys, no public ports and no usable password/root credentials. Configuration mutations are lab-only. The read-only auditor never changes target configuration. The fixture verifies scoped config/package/listener snapshots, exact sudo grants (unrelated sudo denied), actual privilege denial, actual SSH outage and cleanup. The test checks TCP port exposure, not PostgreSQL/Redis process identity or service configuration; harmless listeners stand in for the ports. Daily APT settings are not proof of installed security patches or timers. sshd -T reads effective on-disk configuration, not independent proof of the daemon's loaded configuration; fixture starts the daemon with the tested file. Actual host firewall, Docker workload policy, service identity/config, VM boot and live privilege contracts remain open. Do not mark C2 complete from this candidate alone. CI pending.
+
+First C2 CI [49405207358](https://github.com/sergii/vps-security-baseline/actions/runs/49405207358) executed the real SSH profile and verified exact hardened PASS, six noncompliant FAILs, privilege denial ERRORs and unchanged scoped snapshots. Outage returned native exit 1 with Socket::ResolutionError and no report, but the verifier failed to recognize that diagnostic. Recognize the actual observed failure and make the next outage more specific by stopping sshd without disconnecting the network. Tighten the input IP character allowlist. C2 remains open.
+
+## C2b host observations candidate
+
+C2a [49405494769](https://github.com/sergii/vps-security-baseline/actions/runs/49405494769), A/B and C1 regression passed. The next candidate replaces placeholder listeners with actual empty PostgreSQL and Redis services in isolated containers, compares live SHOW/CONFIG GET binding observations to TCP listener observations, and reads the kernel nftables ruleset using a fixed read-only root-owned adapter. The host fixture has NET_ADMIN only for the isolated network namespace and configuration setup; audit has no general sudo, no Docker socket. The firewall control covers existence of drop-policy input base chains for both families, not full rule evaluation. Snapshot includes service configurations and effective binding/ruleset. Denied adapter reads must be ERROR, never absence. Docker Engine workload inspection is a separate forthcoming stage. No production or cloud target.
+
+Docker Engine candidate checks actual inspect records for two running harmless workloads without published ports and two created-but-never-started port mapping configurations. The fixture manager validates expected container IDs and projects only typed HostConfig fields; Cinc receives no Docker socket, no raw inspect, no environment or secrets. The strict workload privilege policy requires no privileged flag, no-new-privileges and cap-drop ALL without additions. Publishing policy checks configured loopback addresses, not reachability; the non-loopback mapping is never activated. The Engine is the hosted lab runner, not a nested target daemon. Missing projection is ERROR. Live target Docker inventory/binding and provider-safe adapter remain required before production compliance claims. Both C2b stages pending CI.
+
+First extended host run [49406970388](https://github.com/sergii/vps-security-baseline/actions/runs/49406970388) detected that the PostgreSQL fixture mutation had not applied: dash does not expand the glob in the redirection target. The hardened case passed and the independent inventory rejected the noncompliant case because both PostgreSQL controls remained PASS. Fix the version-specific path and fail-fast fixture shell; do not change expected results.
