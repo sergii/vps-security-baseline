@@ -10,10 +10,17 @@ mkdir -p "$root/artifacts"
 out=$(mktemp -d "$root/artifacts/phase-a.remote.XXXXXXXX")
 tmp=$(mktemp -d)
 name="vps-phase-a-$(basename "$tmp" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
+external=${VPS_LAB_EXTERNAL_TARGET:-}
+if [[ -n $external ]]; then
+  [[ $external =~ ^vps-molecule-[a-z0-9]+$ ]]
+  name=$external
+fi
 cleanup() {
-  docker rm -f "$name-target" >/dev/null 2>&1 || :
-  docker network rm "$name" >/dev/null 2>&1 || :
-  docker image rm "$name:fixture" >/dev/null 2>&1 || :
+  if [[ -z $external ]]; then
+    docker rm -f "$name-target" >/dev/null 2>&1 || :
+    docker network rm "$name" >/dev/null 2>&1 || :
+    docker image rm "$name:fixture" >/dev/null 2>&1 || :
+  fi
   rm -rf -- "$tmp"
 }
 trap cleanup EXIT
@@ -35,13 +42,24 @@ fetch_profile linux-baseline a9e6ad61d819c248bc2400d7750b3e2632dd0db2
 fetch_profile ssh-baseline 975dff3caa1e6d912ae52be1f82318c9e42bedfa
 cp -R tests/acceptance/phase-a/devsec-wrapper "$tmp/stage/wrapper"
 # Fixture OS is disposable. Resolve and record its base digest for this run.
-docker pull --platform "$platform" ubuntu:24.04 > "$out/fixture-pull.log" 2>&1
-base=$(docker image inspect ubuntu:24.04 --format '{{index .RepoDigests 0}}')
-[[ $base == *@sha256:* ]]
-printf '%s\n' "$base" > "$out/fixture-base.txt"
-docker build --platform "$platform" --build-arg "BASE_IMAGE=$base" -t "$name:fixture" tests/acceptance/phase-a/ssh-target > "$out/fixture-build.log" 2>&1 || { tail -n 80 "$out/fixture-build.log"; exit 1; }
-docker network create --internal "$name" >/dev/null
-docker run -d --name "$name-target" --network "$name" --network-alias phase-a-target "$name:fixture" >/dev/null
+if [[ -z $external ]]; then
+  docker pull --platform "$platform" ubuntu:24.04 > "$out/fixture-pull.log" 2>&1
+  base=$(docker image inspect ubuntu:24.04 --format '{{index .RepoDigests 0}}')
+  [[ $base == *@sha256:* ]]
+  printf '%s\n' "$base" > "$out/fixture-base.txt"
+  docker build --platform "$platform" --build-arg "BASE_IMAGE=$base" -t "$name:fixture" tests/acceptance/phase-a/ssh-target > "$out/fixture-build.log" 2>&1 || { tail -n 80 "$out/fixture-build.log"; exit 1; }
+  docker network create --internal "$name" >/dev/null
+  docker run -d --name "$name-target" --network "$name" --network-alias phase-a-target "$name:fixture" >/dev/null
+else
+  # Only the research-owned local fixture is accepted; never a remote server.
+  [[ $(docker inspect "$name-target" --format '{{index .Config.Labels "vps-lab.owner"}}') == "$name" ]]
+  [[ $(docker network inspect "$name" --format '{{.Internal}}') == true ]]
+  [[ $(docker inspect "$name-target" --format '{{len .NetworkSettings.Networks}}') == 1 ]]
+  [[ $(docker inspect "$name-target" --format '{{.HostConfig.NetworkMode}}') == "$name" ]]
+  [[ $(docker inspect "$name-target" --format '{{len .HostConfig.PortBindings}}') == 0 ]]
+  docker image inspect "$name:fixture" --format '{{.Id}}' > "$out/fixture-image.txt"
+  cat "${VPS_LAB_RESEARCH_DIR:?}/base-digest.txt" > "$out/fixture-base.txt"
+fi
 ssh-keygen -q -t rsa -b 3072 -N '' -f "$tmp/keys/client"
 docker exec -i "$name-target" sh -c 'install -d -m 700 -o audit -g audit /home/audit/.ssh; cat > /home/audit/.ssh/authorized_keys; chown audit:audit /home/audit/.ssh/authorized_keys; chmod 600 /home/audit/.ssh/authorized_keys' < "$tmp/keys/client.pub"
 docker exec "$name-target" ssh-keygen -q -t rsa -b 3072 -N '' -f /etc/ssh/ssh_host_rsa_key

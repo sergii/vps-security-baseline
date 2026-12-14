@@ -1,0 +1,31 @@
+name: Laboratory research - Molecule
+on:
+  push:
+    paths:
+      - 'lab/research/molecule/**'
+      - 'scripts/research-molecule.sh'
+      - 'scripts/phase-a-remote.sh'
+      - '.github/workflows/lab-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  molecule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Molecule experiment
+        run: bash scripts/research-molecule.sh
+      - name: Upload research reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lab-molecule-results
+          path: |
+            artifacts/lab-molecule.*/
+            artifacts/phase-a.remote.*/
+          if-no-files-found: warn
+          retention-days: 7

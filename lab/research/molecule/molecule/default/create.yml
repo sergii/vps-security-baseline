@@ -1,0 +1,54 @@
+---
+- name: Create isolated SSH fixture
+  hosts: localhost
+  gather_facts: false
+  vars:
+    name: "{{ lookup('env', 'VPS_LAB_EXTERNAL_TARGET') }}"
+    repo: "{{ lookup('env', 'VPS_LAB_REPO') }}"
+    work: "{{ lookup('env', 'VPS_LAB_RESEARCH_DIR') }}"
+  tasks:
+    - name: Validate unique fixture identity
+      ansible.builtin.assert:
+        that:
+          - name is match('^vps-molecule-[a-z0-9]+$')
+          - repo | length > 0
+          - work | length > 0
+    - name: Pull Ubuntu base
+      ansible.builtin.command:
+        argv: [docker, pull, --platform, linux/amd64, "ubuntu:24.04"]
+      changed_when: true
+    - name: Resolve base digest
+      ansible.builtin.command:
+        argv: [docker, image, inspect, "ubuntu:24.04"]
+      register: base
+      changed_when: false
+    - name: Record exact base digest
+      ansible.builtin.copy:
+        content: "{{ (base.stdout | from_json)[0].RepoDigests[0] }}\n"
+        dest: "{{ work }}/base-digest.txt"
+        mode: '0600'
+    - name: Build shared SSH target image
+      ansible.builtin.command:
+        argv:
+          - docker
+          - build
+          - --platform
+          - linux/amd64
+          - --build-arg
+          - "BASE_IMAGE={{ (base.stdout | from_json)[0].RepoDigests[0] }}"
+          - -t
+          - "{{ name }}:fixture"
+          - "{{ repo }}/tests/acceptance/phase-a/ssh-target"
+      changed_when: true
+    - name: Create internal network
+      ansible.builtin.command:
+        argv: [docker, network, create, --internal, "{{ name }}"]
+      changed_when: true
+    - name: Start fixture without published ports
+      ansible.builtin.command:
+        argv: [docker, run, -d, --name, "{{ name }}-target", --label, "vps-lab.owner={{ name }}", --network, "{{ name }}", --network-alias, phase-a-target, "{{ name }}:fixture"]
+      changed_when: true
+    - name: Establish controlled initial mutation
+      ansible.builtin.command:
+        argv: [docker, exec, "{{ name }}-target", chmod, '644', /etc/ssh/sshd_config]
+      changed_when: true

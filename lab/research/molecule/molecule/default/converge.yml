@@ -1,0 +1,20 @@
+---
+- name: Converge the fixture permissions
+  hosts: localhost
+  gather_facts: false
+  vars:
+    name: "{{ lookup('env', 'VPS_LAB_EXTERNAL_TARGET') }}"
+  tasks:
+    - name: Validate fixture identity
+      ansible.builtin.assert:
+        that: name is match('^vps-molecule-[a-z0-9]+$')
+    - name: Read current SSH config mode
+      ansible.builtin.command:
+        argv: [docker, exec, "{{ name }}-target", stat, -c, '%a', /etc/ssh/sshd_config]
+      register: mode
+      changed_when: false
+    - name: Apply expected mode only when different
+      ansible.builtin.command:
+        argv: [docker, exec, "{{ name }}-target", chmod, '600', /etc/ssh/sshd_config]
+      when: mode.stdout != '600'
+      changed_when: true

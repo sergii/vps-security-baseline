@@ -1,6 +1,6 @@
 # Phase B - evidence and outcome acceptance
 
-Status: in progress. Phase A runtime gate passed (CI run 49381173963).
+Status: synthetic acceptance complete. Phase A runtime gate passed (CI run 49381173963). Live environment requirements remain open for Phase C.
 
 Implement and test the six canonical outcomes and exact 1 > 2 > 3 > 0 precedence using native Cinc reports and independently supplied control inventory. Cinc retains policy evaluation; Ruby only normalizes, validates coverage and aggregates. Keep fixtures synthetic. Verify the summarizer using packaged Ruby in the pinned image. Do not use real VPS credentials or create cloud resources.
 
@@ -40,3 +40,9 @@ Cinc evidence profile validates synthetic JSON envelopes against independently s
 A fixture-specific collector projects typed, allowlisted facts before writing evidence. Unknown fields, tokens, environment variables and contradictory identity strings never enter the projected output. The collector's error envelope uses safe trusted metadata and a fixed error status, not the rejected input. Three actual Cinc runs test healthy, exposed and malformed collector cases; a fourth check plants a synthetic leak and demands rejection. The canary is generated in a temporary private directory, never passed as a process argument or printed. Evidence, context, native JSON, logs, exit files and summaries remain outside the upload path until scanned; only successful checks publish files. This is a regression test for a specific synthetic secret, not a general secret detector or proof about all future provider adapters. The raw response is constructed in memory; the temporary canary and negative control are destroyed by the script.
 
 Evidence gate assertion labels and fixture host labels are now checked against independently specified exact native descriptions observed in CI, not only result counts. Native skips still require explicit waiver/gate resolution. A malformed gate failure cannot masquerade as a confirmed policy violation. Synthetic runs cannot claim full compliance even with a full scope label. Remaining: actual privilege preflight and real SSH outage/non-mutation on authorized targets, production adapter-specific projections and trust contracts. This batch is pending CI.
+
+## Phase B synthetic closeout
+
+[CI 49389432695](https://github.com/sergii/vps-security-baseline/actions/runs/49389432695) at a1cb955f4532f06917d7ddb265d4cb7862abf140 passed 50 unit tests (95 assertions), 51 previous acceptance checks, three additional projection/policy scenarios and the planted-leak rejection. The canary was absent from 15 pre-summary and 18 final artifacts. Exact expected assertion labels were exercised. The workflow remained green. No cloud resources were created.
+
+This closes the planned synthetic engine/evidence/normalization acceptance scope only. It does not prove live cloud identity binding, actual privilege preflight, raw provider-response handling, external IPv4/IPv6 observations, or target non-mutation. The production collector contracts and real VPS checks remain open; do not interpret synthetic-full as actual full compliance. Phase C begins with the laboratory framework research defined in TESTING.md, not with a paid deployment.

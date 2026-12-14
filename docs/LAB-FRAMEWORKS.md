@@ -1,0 +1,39 @@
+# Lab lifecycle framework research
+
+Status: research in progress; no adoption. Date: 2026-12-14.
+
+## Baseline and non-negotiable contracts
+
+Cinc Auditor 7.3.4 in the existing immutable image is the sole compliance engine. The Bash/Docker baseline passed the complete Phase A/B CI. Do not migrate the audit implementation into a lab orchestrator. The laboratory may manage only disposable targets, configuration deltas, invocations of the existing verifier, and cleanup. Preserve exact native reports and exit codes, pinned profiles, verified SSH host keys and independent expected outcomes. A negative policy result is an expected test result only if its exact controls/assertions match. No public ports or cloud secrets in research CI.
+
+## Source-based comparison (2026-12-14)
+
+| Criterion | Existing Bash/Docker | Docker Compose | Molecule | Test Kitchen |
+|---|---|---|---|---|
+| Lifecycle | Proven scripts | Declarative containers/network, external checks | Ansible-native create/converge/verify/destroy sequences | Driver/provisioner/verifier plugins |
+| Configuration | Dockerfile and explicit mutation | Dockerfile/commands | Native Ansible playbooks and roles | Shell or Ansible plugin; Chef/Cinc provisioning also possible |
+| Idempotence | Manual | Not a first-class configuration check | Built-in idempotence action | Explicit additional convergence check needed |
+| Real VMs | External provisioning needed | Not a VPS provisioner | External OpenTofu/playbooks possible | Driver or external integration; Hetzner support not established |
+| Pinned Cinc | Proven | External invocation | External verifier playbook can call existing harness | Dedicated Cinc verifier exists; embedded-gem runtime is not yet equivalent to the pinned image |
+| Evidence and codes | Proven | External invocation | Verify with the existing harness | Must demonstrate exact native codes and reporter behavior |
+| Maintenance | Low dependency count, custom lifecycle | Extra Compose CLI, less shell for containers | Python/Ansible dependencies, fewer custom lifecycle concepts | Ruby/plugin ecosystem; driver and verifier compatibility risks |
+
+Source notes:
+- Molecule 26.12.0 was published Dec 2, 2026 ([PyPI](https://pypi.org/project/molecule/), [release](https://github.com/ansible/molecule/releases/tag/v26.12.0)). MIT per upstream repository. Native inventory and playbooks are documented in [Ansible-native configuration](https://docs.ansible.com/projects/molecule/ansible-native/) and [workflow reference](https://docs.ansible.com/projects/molecule/workflow/). This avoids adopting a special Docker driver solely to run a simple lab.
+- Test Kitchen GitHub latest release is v4.3.0 (Dec 3, 2026); the RubyGems listing retrieved for this research showed 4.2.1 (Nov 26). Verify package availability before choosing the runtime. Apache-2.0. [Releases](https://github.com/test-kitchen/test-kitchen/releases), [RubyGems](https://rubygems.org/gems/test-kitchen).
+- [kitchen-cinc-auditor documentation](https://kitchen.ci/docs/verifiers/cinc-auditor/) confirms a dedicated verifier, Ruby >=3.1, Cinc gem source and reporter options. [Latest release](https://github.com/test-kitchen/kitchen-cinc-auditor/releases) returned 0.2.1 (Aug 23, 2026). This is promising but loads Cinc through Ruby gems, rather than automatically guaranteeing our exact OCI runtime.
+- [kitchen-docker](https://github.com/test-kitchen/kitchen-docker) has a maintainer-wanted/known-issues notice despite a recent 3.4.1 release (Aug 30, 2026, [RubyGems](https://rubygems.org/gems/kitchen-docker)). This is a lifecycle risk, not proof that the driver fails. [kitchen-ansible](https://rubygems.org/gems/kitchen-ansible) lists 0.58.0 (Mar 3, 2026); verify its source location and compatibility before adoption. [Ecosystem](https://github.com/test-kitchen/test-kitchen/blob/main/ECOSYSTEM.md) documents the plugin choices.
+
+## Practical experiment 1: Molecule
+
+An isolated Ansible-native scenario creates the same Ubuntu/OpenSSH image and internal network as the existing Bash lab, converges the SSH permissions, tests idempotence, then invokes the actual existing Cinc SSH mutation suite against that target. It checks the exact DevSec control outcomes and wrong host key rejection. The existing verifier is unchanged. The playbooks and an outer emergency cleanup are scoped to a unique fixture name. The experiment records dependency versions and elapsed wall time, and checks that the target, network and image were removed. No paid resources. Top-level packages are pinned for research; transitive resolution is recorded, not yet locked.
+
+Run `bash scripts/research-molecule.sh` on a Linux Docker host with Python >=3.12, Git, OpenSSH tools and network access to the public registries. This is an experimental entrypoint, not the production audit interface. CI result pending.
+
+## Practical experiment 2: Test Kitchen
+
+Pending. First resolve a compatible isolated bundle of Test Kitchen, its Cinc verifier and the exact Cinc 7.3.4 dependency. Inspect how the verifier maps native exit codes, host-key trust and reporter JSON. If it cannot retain our exact pinned runtime, use its lifecycle only and invoke the same external Cinc harness, or reject the native verifier path. Compare actual Docker lifecycle and cleanup, not only installation. Do not add Chef/Cinc Client as a second configuration system solely for this experiment.
+
+## Decision gate before Phase C
+
+Compare actual success, timings, idempotence and cleanup against the Bash baseline. Compose remains a simple fallback, especially for container-only lifecycle. Molecule is the leading hypothesis if reusable Ansible roles become central, not an adopted dependency. Keep OpenTofu/cloud-init as the planned real VPS provisioning boundary. Require a superseding ADR only if the architecture contract changes. No provider account, live server, cloud resource or billing authorization has been used.

@@ -1,0 +1,14 @@
+---
+- name: Run existing independent Cinc verifier
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Execute exact existing SSH mutation and identity acceptance
+      ansible.builtin.command:
+        argv: [bash, scripts/phase-a-remote.sh]
+        chdir: "{{ lookup('env', 'VPS_LAB_REPO') }}"
+      changed_when: false
+      register: result
+    - name: Report acceptance results
+      ansible.builtin.debug:
+        var: result.stdout_lines
