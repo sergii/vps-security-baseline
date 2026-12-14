@@ -17,7 +17,7 @@ class HostObservations < Inspec.resource(1)
       return nil unless c.is_a?(Hash) && c.keys.sort == %w[addr host laddr lport user]
       return nil unless c['user'].is_a?(String) && c['user'].match?(/\A[a-z_][a-z0-9_-]{0,31}\z/)
       return nil unless c['host'].is_a?(String) && c['host'].match?(/\A[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}\z/)
-      return nil unless %w[addr laddr].all? { |k| c[k].is_a?(String) && !c[k].include?('/') && IPAddr.new(c[k]) }
+      return nil unless %w[addr laddr].all? { |k| c[k].is_a?(String) && c[k].match?(/\A[0-9a-fA-F:.]+\z/) && IPAddr.new(c[k]) }
       return nil unless c['lport'].is_a?(Integer) && c['lport'].between?(1, 65535)
       "user=#{c['user']},host=#{c['host']},addr=#{c['addr']},laddr=#{c['laddr']},lport=#{c['lport']}"
     end

@@ -118,8 +118,14 @@ docker exec "$name-hardened" /opt/lab-snapshot.sh > "$work/hardened/before-denie
 audit hardened denied
 docker exec "$name-hardened" /opt/lab-snapshot.sh > "$work/hardened/after-denied"
 cmp "$work/hardened/before-denied" "$work/hardened/after-denied"
-# Real transport outage: disconnect only the owned ephemeral target.
-docker network disconnect "$name-hardened" "$name-hardened"
+# Real transport outage: stop only the owned ephemeral target's SSH daemon
+# while retaining the container's network identity and DNS resolution.
+docker exec "$name-hardened" sh -c 'kill "$(cat /run/sshd.pid)"'
+for i in {1..20}; do
+  if ! docker exec "$name-hardened" ss -H -ltn | grep -q ':22 '; then break; fi
+  sleep 0.2
+done
+if docker exec "$name-hardened" ss -H -ltn | grep -q ':22 '; then exit 1; fi
 audit hardened outage
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" -v "$out:/artifacts:rw" --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" /repo/tests/acceptance/phase-c/verify-host.rb /artifacts
 cleanup

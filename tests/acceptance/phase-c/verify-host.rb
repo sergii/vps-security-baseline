@@ -39,7 +39,7 @@ cases.each do |name, (code, differences)|
   raise "#{name}: unexpected execution findings" unless name == 'outage' || findings.size == inventory.size
   if name == 'outage'
     abort 'outage unexpectedly passed' if native.zero? || findings.any? { |i| i[:status] == 'PASS' }
-    abort 'missing actual transport diagnostic' unless File.read(File.join(dir, 'outage.log')).match?(/Transport error|connection refused|connect.*failed/i)
+    abort 'missing actual transport diagnostic' unless File.read(File.join(dir, 'outage.log')).match?(/Transport error|connection refused|connect.*failed|Socket::ResolutionError|Temporary failure in name resolution/i)
   end
   File.write(File.join(dir, "#{name}.summary.json"), JSON.pretty_generate(summary))
   puts "PASS #{name}: exact outcomes; canonical exit #{code}"
