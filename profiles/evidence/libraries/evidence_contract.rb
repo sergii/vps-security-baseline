@@ -95,3 +95,21 @@ module EvidenceContract
     :error
   end
 end
+
+# InSpec evaluates control and library sources in separate contexts. Register
+# the contract as a resource so controls do not depend on constant visibility.
+if defined?(Inspec) && Inspec.respond_to?(:resource)
+  class VpsEvidenceContractResource < Inspec.resource(1)
+    name 'vps_evidence_contract'
+    desc 'Validate the locally mounted, synthetic evidence envelope'
+
+    def initialize(path, context)
+      @path = path
+      @context = context
+    end
+
+    def state
+      EvidenceContract.read(@path, @context)
+    end
+  end
+end

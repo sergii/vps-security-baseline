@@ -3,7 +3,7 @@
 # Synthetic acceptance only. These paths are mounted by the trusted test harness.
 # No live collectors or production credentials are used.
 context = JSON.parse(File.read('/fixture/context.json'))
-state = EvidenceContract.read('/fixture/evidence.json', context)
+state = vps_evidence_contract('/fixture/evidence.json', context).state
 
 control 'evidence-integrity' do
   impact 1.0
