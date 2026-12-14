@@ -1,33 +1,46 @@
 # frozen_string_literal: true
 require 'fileutils'
-require_relative '../../../collectors/cloud-network'
+require 'json'
+require 'time'
 require_relative '../../../scripts/summarize'
 require 'securerandom'
 
 module CollectorCases
   module_function
   NAMES = %w[provider ipv4 ipv6].freeze
-  CASES = %w[healthy exposed filtered mixed stale wrong-target missing-token denied missing-file unavailable malformed unbound omitted].freeze
+  CASES = %w[healthy exposed filtered mixed stale wrong-target wrong-run missing-token denied missing-file unavailable malformed unbound omitted detached pending wrong-provider].freeze
 
-  def context(name, variant)
-    scope = name == 'provider' ? { 'guard_id' => variant == 'exposed' ? 224 : 223, 'kind' => 'provider-guard' } :
+  def context(name, variant, run_id, started_at)
+    server_id = { 'exposed' => 124, 'detached' => 125, 'pending' => 126, 'wrong-provider' => 127 }.fetch(variant, 123)
+    scope = name == 'provider' ? { 'guard_id' => server_id + 100, 'kind' => 'provider-guard' } :
       { 'family' => name, 'target' => name == 'ipv4' ? '127.0.0.1' : '::1', 'protocol' => 'tcp', 'ports' => [18080, 18081], 'vantage' => 'runner-loopback-fixture' }
-    identity = name == 'provider' ? { 'provider_server_id' => variant == 'exposed' ? 124 : 123,
+    identity = name == 'provider' ? { 'provider_server_id' => server_id,
       'public_ipv4' => '203.0.113.5', 'public_ipv6_prefix' => '2001:db8::/64' } : { 'scan_address' => scope['target'] }
-    { 'collector' => { 'name' => name, 'version' => '1' }, 'run_id' => SecureRandom.hex(12),
-      'started_at' => Time.now.utc.iso8601(6), 'max_ttl_seconds' => 120,
+    { 'collector' => { 'name' => name, 'version' => '1' }, 'run_id' => run_id,
+      'started_at' => started_at, 'max_ttl_seconds' => 120,
       'target_identity' => identity, 'scope' => scope, 'identity_binding_verified' => true }
   end
 
+  def contexts_for(variant)
+    run_id = SecureRandom.hex(12)
+    started_at = Time.now.utc.iso8601(6)
+    NAMES.to_h { |name| [name, context(name, variant, run_id, started_at)] }
+  end
+
+  def prepare(dir)
+    File.write(File.join(dir, 'live-contexts.json'), JSON.generate(contexts_for('healthy')))
+  end
+
   def generate(dir, port)
-    contexts = NAMES.to_h { |name| [name, context(name, 'healthy')] }
+    require_relative '../../../collectors/cloud-network'
+    contexts = JSON.parse(File.read(File.join(dir, 'live-contexts.json')))
     observed = {}
     NAMES.each do |name|
       c = contexts[name]
       observed[name] = if name == 'provider'
         CloudNetwork.provider(c, port, ENV.fetch('C3_CANARY'))
       else
-        CloudNetwork.nmap(c, File.read(File.join(dir, "#{name}.xml")), 0)
+        CloudNetwork.nmap(c, File.read(File.join(dir, "#{name}.xml")), 0, collected_at: File.read(File.join(dir, "#{name}.time")).strip)
       end
       raise "collector failed: #{name}" unless observed[name]['status'] == 'ok'
       if name != 'provider'
@@ -35,20 +48,22 @@ module CollectorCases
         # A single aggregated closed port may be omitted by Nmap; don't infer it.
       end
     end
-    # Healthy case uses a separate genuine scan after the listener is stopped;
-    # for deterministic omitted-port handling, XML fixtures are explicit below.
+    # Deterministic synthetic XML covers closed, filtered and omitted results.
+    # The live case retains the separately captured native loopback observation.
     CASES.each do |variant|
       path = File.join(dir, variant)
       FileUtils.mkdir_p(path, mode: 0o700)
+      scenario_contexts = contexts_for(variant)
       NAMES.each do |name|
-        c = Marshal.load(Marshal.dump(contexts[name]))
-        e = Marshal.load(Marshal.dump(observed[name]))
-        if name == 'provider' && variant == 'exposed'
-          c = context(name, 'exposed')
-          e = CloudNetwork.provider(c, port, ENV.fetch('C3_CANARY'))
-        elsif name == 'provider' && %w[missing-token denied].include?(variant)
-          e = CloudNetwork.provider(c, port, variant == 'denied' ? 'invalid-fixture-token' : nil)
-        elsif name != 'provider'
+        c = scenario_contexts.fetch(name)
+        if name == 'provider'
+          token = case variant
+                  when 'missing-token' then nil
+                  when 'denied' then 'invalid-fixture-token'
+                  else ENV.fetch('C3_CANARY')
+                  end
+          e = CloudNetwork.provider(c, port, token)
+        else
           # Deterministic native XML inputs supplement the real loopback scan.
           states = case variant
                    when 'exposed' then %w[open closed]
@@ -67,6 +82,7 @@ module CollectorCases
           case variant
           when 'stale' then e['collected_at'] = (Time.now.utc - 3600).iso8601(6)
           when 'wrong-target' then e['target_identity']['scan_address'] = '2001:db8::9'
+          when 'wrong-run' then e['run_id'] = 'previous-run'
           when 'unavailable' then e = CloudNetwork.nmap(c, '', 1)
           when 'malformed' then e = CloudNetwork.nmap(c, '<broken', 0)
           when 'unbound' then c['identity_binding_verified'] = false
@@ -126,11 +142,15 @@ module CollectorCases
           expected["#{n}-#{p}-observed"] = expected["#{n}-#{p}-policy"] = 'MISSING_EVIDENCE'
           expected["#{n}-18080-policy"] = 'FAIL' if name == 'mixed'
         end
-      when 'stale', 'missing-file', 'unavailable', 'unbound', 'wrong-target', 'malformed'
+      when 'stale', 'missing-file', 'unavailable', 'unbound', 'wrong-target', 'wrong-run', 'malformed'
         status = %w[wrong-target malformed].include?(name) ? 'ERROR' : 'MISSING_EVIDENCE'
         expected.keys.grep(/\Aipv6-/).each { |k| expected[k] = status unless k == 'ipv6-integrity' && status != 'ERROR' }
-      when 'missing-token', 'denied'
+      when 'missing-token', 'denied', 'pending'
         expected['provider-available'] = expected['provider-guard-policy'] = 'MISSING_EVIDENCE'
+      when 'detached'
+        expected['provider-guard-policy'] = 'FAIL'
+      when 'wrong-provider'
+        %w[provider-integrity provider-available provider-guard-policy].each { |k| expected[k] = 'ERROR' }
       when 'live'
         %w[ipv4 ipv6].each do |n|
           expected["#{n}-18080-policy"] = 'FAIL'
@@ -158,5 +178,10 @@ end
 
 if $PROGRAM_NAME == __FILE__
   mode, dir, port = ARGV
-  mode == 'generate' ? CollectorCases.generate(dir, Integer(port)) : CollectorCases.verify(dir)
+  case mode
+  when 'prepare' then CollectorCases.prepare(dir)
+  when 'generate' then CollectorCases.generate(dir, Integer(port))
+  when 'verify' then CollectorCases.verify(dir)
+  else abort 'unknown collector test operation'
+  end
 end

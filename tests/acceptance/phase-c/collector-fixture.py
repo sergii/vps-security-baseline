@@ -14,15 +14,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer " + marker:
             self.send_error(403)
             return
-        if self.path in ("/v1/servers/123", "/v1/servers/124"):
+        if self.path in tuple("/v1/servers/" + str(n) for n in range(123, 128)):
             n = int(self.path.rsplit("/", 1)[1])
-            data = {"server": {"id": n, "public_net": {
+            attachments = [] if n == 125 else [{"id": n + 100, "status": "pending" if n == 126 else "applied"}]
+            data = {"server": {"id": 999 if n == 127 else n, "public_net": {
                 "ipv4": {"ip": "203.0.113.5"}, "ipv6": {"ip": "2001:db8::/64"},
-                "firewalls": [{"id": n + 100, "status": "applied"}]},
+                "firewalls": attachments},
                 "labels": {"secret": marker}, "root_password": marker}}
-        elif self.path in ("/v1/firewalls/223", "/v1/firewalls/224"):
+        elif self.path in ("/v1/firewalls/223", "/v1/firewalls/224", "/v1/firewalls/226"):
             n = int(self.path.rsplit("/", 1)[1])
-            rules = [] if n == 223 else [{"direction": "in", "description": marker}]
+            rules = [] if n != 224 else [{"direction": "in", "description": marker}]
             data = {"firewall": {"id": n, "rules": rules, "labels": {"secret": marker}}}
         else:
             self.send_error(404)

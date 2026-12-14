@@ -4,9 +4,10 @@ require 'net/http'
 require 'ipaddr'
 require 'time'
 require 'rexml/document'
+require 'openssl'
 
 # Technical observations only. No security verdicts. Fixture transport is
-# restricted to loopback; a live credential/target entrypoint is not enabled.
+# restricted to loopback. The HTTPS read transport has no live CI entrypoint.
 module CloudNetwork
   module_function
   LIMIT = 1_048_576
@@ -18,9 +19,9 @@ module CloudNetwork
     result.to_s
   end
 
-  def envelope(context, status:, data: {}, identity: {}, complete: false)
+  def envelope(context, status:, data: {}, identity: {}, complete: false, collected_at: Time.now.utc.iso8601(6))
     { 'schema_version' => 1, 'collector' => context.fetch('collector'),
-      'run_id' => context.fetch('run_id'), 'collected_at' => Time.now.utc.iso8601(6),
+      'run_id' => context.fetch('run_id'), 'collected_at' => collected_at,
       'ttl_seconds' => context.fetch('max_ttl_seconds'), 'status' => status,
       'target_identity' => identity, 'scope' => context.fetch('scope').merge('complete' => complete),
       'data' => data }
@@ -28,9 +29,15 @@ module CloudNetwork
 
   class Denied < StandardError; end
   def get_json(port, path, token)
-    raise ArgumentError unless port.is_a?(Integer) && port.between?(1, 65535)
+    raise ArgumentError unless port.nil? || (port.is_a?(Integer) && port.between?(1, 65535))
     raise ArgumentError unless path.match?(%r{\A/v1/(servers|firewalls)/[1-9][0-9]*\z})
-    http = Net::HTTP.new('127.0.0.1', port, nil)
+    # nil selects the fixed production HTTPS endpoint, never an arbitrary URL.
+    # Integer selects only the loopback fixture transport.
+    http = Net::HTTP.new(port.nil? ? 'api.hetzner.cloud' : '127.0.0.1', port || 443, nil)
+    if port.nil?
+      http.use_ssl = true
+      http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    end
     http.open_timeout = 3
     http.read_timeout = 3
     request = Net::HTTP::Get.new(path)
@@ -54,6 +61,7 @@ module CloudNetwork
     expected = context.fetch('target_identity')
     id = expected.fetch('provider_server_id')
     guard = context.fetch('scope').fetch('guard_id')
+    raise ArgumentError unless [id, guard].all? { |n| n.is_a?(Integer) && n.positive? }
     server = get_json(port, "/v1/servers/#{id}", token).fetch('server')
     raise ArgumentError unless server.fetch('id').is_a?(Integer) && server['id'] == id
     net = server.fetch('public_net')
@@ -91,8 +99,8 @@ module CloudNetwork
 
   # Parse explicit port observations only. Aggregated extraports are not
   # silently expanded; omitted ports remain unknown.
-  def nmap(context, xml, exit_code)
-    return envelope(context, status: 'env_unavailable') unless exit_code == 0
+  def nmap(context, xml, exit_code, collected_at: Time.now.utc.iso8601(6))
+    return envelope(context, status: 'env_unavailable', collected_at: collected_at) unless exit_code == 0
     raise ArgumentError unless xml.bytesize <= LIMIT && !xml.match?(/<!ENTITY/i)
     doc = REXML::Document.new(xml)
     root = doc.root
@@ -120,7 +128,7 @@ module CloudNetwork
     end
     # No hostname, service banner, script output or raw XML is persisted.
     envelope(context, status: 'ok', identity: { 'scan_address' => actual }, complete: true,
-      data: { 'ports' => observed })
+      data: { 'ports' => observed }, collected_at: collected_at)
   rescue StandardError
     envelope(context, status: 'error')
   end
