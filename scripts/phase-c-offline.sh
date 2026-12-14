@@ -13,22 +13,20 @@ printf '%s  %s\n' '3bbd03884e96daa05e11c94ae3d785ba4506d945993c636868eb9b847e329
 unzip -q "$work/$zip" tofu -d "$work/bin"
 cp -R "$root/lab/hetzner/offline" "$work/config"
 mkdir "$work/home"
-# Discard caller credentials, CLI config, TF_VAR and CLI arguments.
 run=(env -i "HOME=$work/home" "PATH=$PATH" TF_IN_AUTOMATION=1 "$work/bin/tofu" "-chdir=$work/config")
 "${run[@]}" version | tee "$out/version.txt"
-"${run[@]}" fmt -check -recursive
+"${run[@]}" fmt -check -diff -recursive
 "${run[@]}" init -backend=false -input=false -lockfile=readonly -no-color 2>&1 | tee "$out/init.log"
-# One-time candidate generation, explicitly enabled by the bootstrap CI job.
-# The committed ZIP hash has already been checked by readonly init. Obtain
-# OpenTofu's canonical unpacked-package hash from the signed registry package.
-if [[ ${1:-} == --generate-lock-candidate ]]; then
-  "${run[@]}" providers lock -platform=linux_amd64 -no-color 2>&1 | tee "$out/lock-generation.log"
-  grep -Fq 'zh:97c98b829ecea2c4904f1fcd558b3c36dc1cc9b129a579467caa05dcdbd22f00' "$work/config/.terraform.lock.hcl"
-  grep -Fq '"h1:' "$work/config/.terraform.lock.hcl"
-  cp "$work/config/.terraform.lock.hcl" "$out/provider-lock.candidate.hcl"
-  rm -rf -- "$work/config/.terraform"
-  "${run[@]}" init -backend=false -input=false -lockfile=readonly -no-color 2>&1 | tee "$out/init-candidate.log"
-fi
 "${run[@]}" validate -no-color 2>&1 | tee "$out/validate.log"
 "${run[@]}" test -no-color 2>&1 | tee "$out/test.log"
+cmp "$root/lab/hetzner/offline/.terraform.lock.hcl" "$work/config/.terraform.lock.hcl"
 cp "$work/config/.terraform.lock.hcl" "$out/provider-lock.hcl"
+# Render actual HCL cloud-config with freshly generated synthetic public keys.
+ssh-keygen -q -t ed25519 -N '' -f "$work/admin"
+ssh-keygen -q -t ed25519 -N '' -f "$work/audit"
+admin=$(awk '{print $1 " " $2}' "$work/admin.pub")
+audit=$(awk '{print $1 " " $2}' "$work/audit.pub")
+ruby -rjson -e 'puts JSON.generate(run_id:"mock-render",image_id:"123456",lease:{created_at:"2026-12-14T12:00:00Z",expires_at:"2026-12-14T13:00:00Z"},public_keys:{admin:ARGV[0],audit:ARGV[1]})' "$admin" "$audit" > "$work/render.tfvars.json"
+printf '%s\n' 'base64encode("#cloud-config\n${yamlencode(local.bootstrap)}")' | "${run[@]}" console -var-file="$work/render.tfvars.json" -no-color | ruby -rjson -rbase64 -e 'print Base64.strict_decode64(JSON.parse(STDIN.read))' > "$work/cloud-config.yml"
+cloud-init schema --config-file "$work/cloud-config.yml" 2>&1 | tee "$out/cloud-init-schema.log"
+echo 'PASS rendered cloud-init schema; no VM boot'
