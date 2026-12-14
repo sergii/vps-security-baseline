@@ -59,4 +59,32 @@ class PhaseACheckTest < Minitest::Test
     r['profiles'][0]['controls'] << { 'id' => 'phase-a-dependency-excluded', 'results' => [{ 'status' => 'failed' }] }
     assert_raises(PhaseA::VerificationError) { PhaseA.verify_case('wrapper', r, 0) }
   end
+  def native_wrapper_report
+    { 'profiles' => [
+      { 'name' => 'phase-a-wrapper', 'controls' => [
+        { 'id' => 'phase-a-wrapper', 'results' => [{ 'status' => 'passed' }] },
+        { 'id' => 'phase-a-dependency-included', 'results' => [] }
+      ] },
+      { 'name' => 'phase-a-dependency', 'controls' => [
+        { 'id' => 'phase-a-dependency-included', 'results' => [{ 'status' => 'passed' }] }
+      ] }
+    ] }
+  end
+
+  def test_wrapper_metadata_alias_is_not_execution
+    PhaseA.verify_case('wrapper', native_wrapper_report, 0)
+  end
+
+  def test_wrapper_duplicate_execution_rejected
+    r = native_wrapper_report
+    r['profiles'][0]['controls'][1]['results'] = [{ 'status' => 'passed' }]
+    assert_raises(PhaseA::VerificationError) { PhaseA.verify_case('wrapper', r, 0) }
+  end
+
+  def test_wrapper_excluded_control_in_dependency_rejected
+    r = native_wrapper_report
+    r['profiles'][1]['controls'] << { 'id' => 'phase-a-dependency-excluded', 'results' => [{ 'status' => 'failed' }] }
+    assert_raises(PhaseA::VerificationError) { PhaseA.verify_case('wrapper', r, 0) }
+  end
+
 end

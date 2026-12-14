@@ -31,3 +31,12 @@ Phase A remains open until all acceptance criteria in ADR-001 pass. Phase C labo
 - Ruby and Bash syntax checks and YAML parsing passed.
 - Actual `scripts/phase-a.sh` preflight exited 1 because Docker is unavailable; no native Cinc acceptance case ran. Registry access also unavailable in this environment.
 - GitHub repository remained uninitialized; workflow prepared, not pushed or executed. No resources provisioned.
+
+
+## First real CI findings (2026-12-14)
+
+- [Run 49374134127](https://github.com/sergii/vps-security-baseline/actions/runs/49374134127): Cinc 7.3.4, Ruby 3.4.11; artifact mount denied writes. Fixed by matching container UID/GID to the artifact owner; no permission relaxation.
+- [Run 49374529643](https://github.com/sergii/vps-security-baseline/actions/runs/49374529643): 9/10 harness acceptance checks passed; dependency-wrapper verifier failed because the reporter repeats inherited metadata with an empty results array. Actual dependency control passed and excluded control was absent.
+- Native observations: pass=0; fail=100; unknown skip=101; assertion exception=100 (explicit exception field); run:false waiver=101 (marker absent, skipped_due_to_waiver=true); run:true waiver=100 (marker present, failed assertion, skipped_due_to_waiver=false); expired waiver=100; resources=0; wrapper=0.
+- Packaged Ruby path: /opt/cinc-auditor/embedded/bin/ruby. Phase B must distinguish an exception from a normal failed assertion even though both return native 100, and distinguish inherited metadata-only records from executed instances.
+- Wrapper verifier now requires exactly one executed dependency record in its named profile; it allows at most one empty metadata alias in the wrapper. Unexpected duplicate execution still fails. Re-run required. Real DevSec and SSH acceptance are still open.

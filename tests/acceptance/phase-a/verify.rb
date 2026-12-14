@@ -57,7 +57,17 @@ module PhaseA
       require_true(!marker_present, 'waived control body executed despite run:false')
     when 'wrapper'
       expect(report, id, ['passed'])
-      expect(report, 'phase-a-dependency-included', ['passed'])
+      # Native JSON repeats inherited control metadata in the wrapper with no results.
+      # Require exactly one executed instance in the dependency's own profile.
+      included_id = 'phase-a-dependency-included'
+      dependency = report.fetch('profiles').select { |p| p['name'] == 'phase-a-dependency' }
+      require_true(dependency.size == 1, 'expected exactly one dependency profile')
+      actual = dependency.first.fetch('controls').select { |c| c.fetch('id') == included_id }
+      require_true(actual.size == 1, 'expected exactly one selected dependency control')
+      require_true(statuses({'profiles' => dependency}, included_id) == ['passed'], 'selected dependency control did not pass')
+      other = report.fetch('profiles').reject { |p| p.equal?(dependency.first) }
+      aliases = other.flat_map { |p| p.fetch('controls').select { |c| c.fetch('id') == included_id }.map { |c| [p['name'], c] } }
+      require_true(aliases.size <= 1 && aliases.all? { |name, c| name == 'phase-a-wrapper' && c['results'] == [] }, 'unexpected duplicate execution or metadata')
       excluded = controls(report).select { |c| c.fetch('id') == 'phase-a-dependency-excluded' }
       require_true(excluded.all? { |c| Array(c['results']).empty? }, 'excluded dependency control executed')
       require_true(code.zero?, "wrapper: expected exit 0, got #{code}")
