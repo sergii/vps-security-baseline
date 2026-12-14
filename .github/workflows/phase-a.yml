@@ -27,6 +27,8 @@ jobs:
           bash scripts/phase-b.sh "$(dirname "${reports[0]}")"
       - name: Phase B2 - evidence gates and dependencies
         run: bash scripts/phase-b-evidence.sh
+      - name: Phase B3 - fixture audit orchestration
+        run: make phase-b-audit
       - name: Upload synthetic acceptance evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
