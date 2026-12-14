@@ -1,5 +1,49 @@
 mock_provider "hcloud" {}
 
+# The SDK represents IDs as strings; consumers need numeric values.
+# Give each instance a distinct, realistic synthetic ID.
+override_resource {
+  target = hcloud_network.target["hardened"]
+  values = {
+    id = "101"
+  }
+}
+
+override_resource {
+  target = hcloud_network.target["noncompliant"]
+  values = {
+    id = "102"
+  }
+}
+
+override_resource {
+  target = hcloud_firewall.guard["hardened"]
+  values = {
+    id = "201"
+  }
+}
+
+override_resource {
+  target = hcloud_firewall.guard["noncompliant"]
+  values = {
+    id = "202"
+  }
+}
+
+override_resource {
+  target = hcloud_network_subnet.target["hardened"]
+  values = {
+    id = "101-10.91.1.0/24"
+  }
+}
+
+override_resource {
+  target = hcloud_network_subnet.target["noncompliant"]
+  values = {
+    id = "102-10.91.2.0/24"
+  }
+}
+
 variables {
   run_id   = "mock-run"
   image_id = "123456"
@@ -39,6 +83,11 @@ run "private_pair" {
   assert {
     condition     = alltrue([for k, s in hcloud_server.target : s.labels.owner == "vps-security-baseline-lab" && s.labels.run_id == var.run_id && s.labels.expires_at == "20261214t130000z" && s.labels.variant == k && length(s.network) == 1])
     error_message = "Every target needs ownership, run, expiry, variant and one private attachment."
+  }
+
+  assert {
+    condition     = alltrue([for k, s in hcloud_server.target : toset(s.firewall_ids) == toset([tonumber(hcloud_firewall.guard[k].id)]) && alltrue([for n in s.network : n.subnet_id == hcloud_network_subnet.target[k].id])])
+    error_message = "Each server must be attached to its own guard and subnet."
   }
 
   assert {
