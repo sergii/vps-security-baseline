@@ -1,3 +1,10 @@
 /artifacts/
 .env
 *.pem
+
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json

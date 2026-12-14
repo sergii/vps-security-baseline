@@ -1,6 +1,6 @@
 # Lab lifecycle framework research
 
-Status: research in progress; no adoption. Date: 2026-12-14.
+Status: both lifecycle spikes passed; proposed decision in ADR-005. Date: 2026-12-14.
 
 ## Baseline and non-negotiable contracts
 
@@ -53,3 +53,7 @@ Use the built-in exec driver with documented local lifecycle hooks, shell provis
 ## Kitchen first CI attempt
 
 [Run 49392396897](https://github.com/sergii/vps-security-baseline/actions/runs/49392396897) failed at `bundle: command not found` before dependency resolution or lifecycle execution. This is a runner bootstrap issue, not a verdict on Kitchen. [Molecule rerun 49392396688](https://github.com/sergii/vps-security-baseline/actions/runs/49392396688) passed again. The Kitchen research script now installs pinned Bundler 2.6.9 into the disposable GEM_HOME and records Ruby/Bundler versions. Re-run before making the final framework decision.
+
+## Kitchen result and recommendation
+
+[Run 49393169229](https://github.com/sergii/vps-security-baseline/actions/runs/49393169229) passed all five controls, exact two-assertion mutation, wrong key rejection, explicit idempotence and cleanup. Kitchen reported 35.84 seconds for the lifecycle; installation excluded. No controlled comparative performance benchmark has been performed. Choose Molecule/Ansible for reusable configuration roles, OpenTofu/cloud-init for provisioning/bootstrap and retain Bash/Docker for existing regression tests. Kitchen remains an external-lifecycle alternative; no native plugin adoption. See [ADR-005](adr/0005-laboratory-lifecycle.md).

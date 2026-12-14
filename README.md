@@ -1,6 +1,6 @@
 # VPS Security Baseline
 
-Reusable executable security specification for VPS infrastructure. Architecture v3 is frozen; Phase A runtime acceptance is complete; Phase B synthetic evidence and outcome acceptance is complete; lab lifecycle research is in progress. This is not yet a production auditor.
+Reusable executable security specification for VPS infrastructure. Architecture v3 is frozen; Phase A runtime acceptance is complete; Phase B synthetic evidence and outcome acceptance is complete; both lab lifecycle spikes passed; Phase C offline validation is in development. This is not yet a production auditor.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [ADRs](docs/adr/README.md)

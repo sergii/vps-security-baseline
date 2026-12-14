@@ -1,6 +1,6 @@
 # Phase C - Real VPS laboratory acceptance
 
-Status: C0 design started; provisioning implementation blocked on laboratory framework decision and live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
+Status: C0 design complete; C1a offline model implemented, CI pending. Live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
 
 Architecture v3 remains unchanged. Phase A/B synthetic acceptance passed. This laboratory tests the auditor, not a production hardening product. No real target is weakened. Do not execute a cloud apply from untrusted CI.
 
@@ -45,7 +45,11 @@ C5 (closeout): record actual versions, report hashes, scope and CI evidence, out
 
 ## Blocking decisions
 
-- Complete the Kitchen research rerun, compare with Molecule and Bash baseline, record ADR-005 (proposed until evidence and maintainer review).
+- Kitchen rerun passed; [ADR-005](adr/0005-laboratory-lifecycle.md) records the proposed laboratory decision.
 - Verify provider/version pins and actual private networking/guard implementation in offline tests.
 - Confirm the exact independent identity trust bootstrap and external dual-stack probe source before any live audit.
 - Approve paid cloud usage separately. No token, cloud project, VM or firewall has been created by this design.
+
+## C1a - mocked private pair
+
+The offline root models two private-only targets on separate networks with matching image ID, fixed example cx23/hel1 and ownership/expiry labels. OpenTofu 1.13.11 and hcloud 1.71.0 are pinned using upstream release checksums. CI installs dependencies with a readonly Linux-amd64 provider lock and runs format, validate and four mocked plan tests with a cleared environment and loopback-only provider endpoints. No cloud API or apply command. This is the first slice only: expiry validation is syntactic, management access, cloud-init, guard firewall, public probe, real snapshot ID and actual cleanup remain unimplemented. Do not use the offline root as a live module. CI pending.

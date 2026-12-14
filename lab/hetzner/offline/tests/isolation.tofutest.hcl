@@ -1,0 +1,66 @@
+mock_provider "hcloud" {}
+
+variables {
+  run_id     = "mock-run"
+  image_id   = "123456"
+  expires_at = "20991231t235959z"
+}
+
+run "private_pair" {
+  command = plan
+
+  assert {
+    condition     = length(hcloud_server.target) == 2 && length(hcloud_network.target) == 2 && length(hcloud_network_subnet.target) == 2
+    error_message = "Exactly two servers and two private networks/subnets are required."
+  }
+
+  assert {
+    condition     = alltrue([for s in hcloud_server.target : s.image == var.image_id && s.server_type == "cx23" && s.location == "hel1" && !s.backups])
+    error_message = "Both servers must share the same explicitly pinned image and bounded configuration."
+  }
+
+  assert {
+    condition     = alltrue([for s in hcloud_server.target : length(s.public_net) == 1 && alltrue([for n in s.public_net : !n.ipv4_enabled && !n.ipv6_enabled])])
+    error_message = "Public IPv4 and IPv6 must be disabled."
+  }
+
+  assert {
+    condition     = hcloud_network.target["hardened"].ip_range != hcloud_network.target["noncompliant"].ip_range
+    error_message = "Each target must have its own non-overlapping private network."
+  }
+
+  assert {
+    condition     = alltrue([for k, s in hcloud_server.target : s.labels.owner == "vps-security-baseline-lab" && s.labels.run_id == var.run_id && s.labels.expires_at == var.expires_at && s.labels.variant == k && length(s.network) == 1])
+    error_message = "Every target needs ownership, run, expiry, variant and one private attachment."
+  }
+}
+
+run "reject_image_alias" {
+  command = plan
+
+  variables {
+    image_id = "ubuntu-24.04"
+  }
+
+  expect_failures = [var.image_id]
+}
+
+run "reject_invalid_run_id" {
+  command = plan
+
+  variables {
+    run_id = "unsafe/path"
+  }
+
+  expect_failures = [var.run_id]
+}
+
+run "reject_invalid_expiry" {
+  command = plan
+
+  variables {
+    expires_at = "never"
+  }
+
+  expect_failures = [var.expires_at]
+}

@@ -1,0 +1,5 @@
+# Offline-only infrastructure model
+
+Run `bash scripts/phase-c-offline.sh` on Linux amd64. Downloads the exact OpenTofu release and pinned provider from public registries; "offline" means no cloud API or credentials, not air-gapped dependency installation. The provider endpoints and token are deliberately unusable, the test provider is mocked, and tests explicitly plan only. No live apply entrypoint exists. Do not point this root at a live API.
+
+Two private-only servers, two separate networks and subnets, fixed example resource class and location, explicit image ID and ownership/expiry labels. The image ID in tests is fictitious. Expiry label syntax is checked, not the actual TTL or calendar validity. This is not a deployable lab: no management path, cloud-init, guard firewall, probe gateway, actual image or janitor. Those are separate required gates. Provider checksums are pinned for Linux amd64; other platforms are deferred. Mock tests do not prove provider-side behavior, real connectivity or availability.
