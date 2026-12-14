@@ -9,7 +9,7 @@ platform=linux/amd64
 mkdir -p "$root/artifacts"
 out=$(mktemp -d "$root/artifacts/phase-a.remote.XXXXXXXX")
 tmp=$(mktemp -d)
-name="vps-phase-a-$(basename "$tmp" | tr -cd 'a-zA-Z0-9')"
+name="vps-phase-a-$(basename "$tmp" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 cleanup() {
   docker rm -f "$name-target" >/dev/null 2>&1 || :
   docker network rm "$name" >/dev/null 2>&1 || :
@@ -39,7 +39,7 @@ docker pull --platform "$platform" ubuntu:24.04 > "$out/fixture-pull.log" 2>&1
 base=$(docker image inspect ubuntu:24.04 --format '{{index .RepoDigests 0}}')
 [[ $base == *@sha256:* ]]
 printf '%s\n' "$base" > "$out/fixture-base.txt"
-docker build --platform "$platform" --build-arg "BASE_IMAGE=$base" -t "$name:fixture" tests/acceptance/phase-a/ssh-target > "$out/fixture-build.log" 2>&1
+docker build --platform "$platform" --build-arg "BASE_IMAGE=$base" -t "$name:fixture" tests/acceptance/phase-a/ssh-target > "$out/fixture-build.log" 2>&1 || { tail -n 80 "$out/fixture-build.log"; exit 1; }
 docker network create --internal "$name" >/dev/null
 docker run -d --name "$name-target" --network "$name" --network-alias phase-a-target "$name:fixture" >/dev/null
 ssh-keygen -q -t rsa -b 3072 -N '' -f "$tmp/keys/client"
