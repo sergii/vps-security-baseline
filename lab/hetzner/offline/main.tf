@@ -13,8 +13,8 @@ locals {
     disable_root          = true
     ssh_pwauth            = false
     allow_public_ssh_keys = false
-    ssh_deletekeys       = true
-    users = [
+    ssh_deletekeys        = true
+    users                 = [
       {
         name                = "lab-admin"
         shell               = "/bin/bash"

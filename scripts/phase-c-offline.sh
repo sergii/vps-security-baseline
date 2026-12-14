@@ -15,7 +15,7 @@ cp -R "$root/lab/hetzner/offline" "$work/config"
 mkdir "$work/home"
 run=(env -i "HOME=$work/home" "PATH=$PATH" TF_IN_AUTOMATION=1 "$work/bin/tofu" "-chdir=$work/config")
 "${run[@]}" version | tee "$out/version.txt"
-"${run[@]}" fmt -check -recursive
+"${run[@]}" fmt -check -diff -recursive
 "${run[@]}" init -backend=false -input=false -lockfile=readonly -no-color 2>&1 | tee "$out/init.log"
 "${run[@]}" validate -no-color 2>&1 | tee "$out/validate.log"
 "${run[@]}" test -no-color 2>&1 | tee "$out/test.log"

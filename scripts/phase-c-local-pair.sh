@@ -5,6 +5,9 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
 name="vps-c1-$(basename "$work" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 [[ $name =~ ^vps-c1-[a-z0-9]+$ ]]
+mode=${1:-normal}
+[[ $mode == normal || $mode == inject-failure ]]
+printf "FIXTURE_NAME=%s\n" "$name"
 cleanup() {
   local rc=0 v
   for v in hardened noncompliant; do
@@ -39,6 +42,10 @@ for v in hardened noncompliant; do
   [[ $(docker inspect "$name-$v" --format '{{len .HostConfig.PortBindings}}') == 0 ]]
   [[ $(docker inspect "$name-$v" --format '{{len .NetworkSettings.Networks}}') == 1 ]]
 done
+if [[ $mode == inject-failure ]]; then
+  echo 'INJECTED_FAILURE_AFTER_CREATE'
+  exit 42
+fi
 for v in hardened noncompliant; do
   actual=$(docker run --rm --network "$name-$v" -v "$work/$v:/keys:ro" "$name:fixture" ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/keys/known_hosts -o IdentitiesOnly=yes -i /keys/client "audit@$name-$v" id -un)
   [[ $actual == audit ]]
@@ -48,7 +55,7 @@ done
 other=$(docker inspect "$name-noncompliant" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
 docker run --rm --network "$name-hardened" "$name:fixture" bash -c 'if timeout 3 bash -c "echo >/dev/tcp/$1/22"; then exit 1; else exit 0; fi' _ "$other"
 echo 'PASS cross-network TCP connection blocked'
-# Exercise failure cleanup in the same scoped lifecycle, then verify resources absent.
+# Verify normal cleanup; the separate failure run exercises the EXIT trap.
 cleanup
 for v in hardened noncompliant; do
   if docker container inspect "$name-$v" >/dev/null 2>&1 || docker network inspect "$name-$v" >/dev/null 2>&1; then exit 1; fi
