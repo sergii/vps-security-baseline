@@ -8,9 +8,9 @@ terraform {
   }
 }
 
-# Deliberately unusable for real provisioning. No live root exists yet.
+# Syntactically valid dummy token only; both endpoints are unreachable loopback.
 provider "hcloud" {
-  token            = "offline-fixture-not-a-real-token"
+  token            = "0000000000000000000000000000000000000000000000000000000000000000"
   endpoint         = "http://127.0.0.1:9/v1"
   endpoint_hetzner = "http://127.0.0.1:9/v1"
 }

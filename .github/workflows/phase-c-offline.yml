@@ -3,12 +3,16 @@ on:
   push:
     paths:
       - 'lab/hetzner/offline/**'
-      - 'scripts/phase-c-offline.sh'
+      - 'scripts/phase-c-*.sh'
+      - 'scripts/c1-lease.rb'
+      - 'tests/unit/c1_lease_test.rb'
       - '.github/workflows/phase-c-offline.yml'
   pull_request:
     paths:
       - 'lab/hetzner/offline/**'
-      - 'scripts/phase-c-offline.sh'
+      - 'scripts/phase-c-*.sh'
+      - 'scripts/c1-lease.rb'
+      - 'tests/unit/c1_lease_test.rb'
       - '.github/workflows/phase-c-offline.yml'
   workflow_dispatch:
 permissions:
@@ -16,13 +20,24 @@ permissions:
 jobs:
   offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Validate mocked infrastructure
-        run: bash scripts/phase-c-offline.sh --generate-lock-candidate
+      - name: Prepare cloud-init schema tool
+        run: |
+          if ! command -v cloud-init >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y cloud-init
+          fi
+          cloud-init --version
+      - name: Validate mocked infrastructure and rendered bootstrap
+        run: bash scripts/phase-c-offline.sh
+      - name: Lease ownership and TTL selection
+        run: ruby tests/unit/c1_lease_test.rb
+      - name: Private management access and independent network boundary
+        run: bash scripts/phase-c-local-pair.sh
       - name: Upload offline test logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
