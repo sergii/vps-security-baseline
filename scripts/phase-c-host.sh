@@ -90,7 +90,7 @@ SUDO
   docker exec -d "$target" /usr/sbin/sshd -D -e
   # Actual empty database services, no external network or published ports.
   docker exec "$target" sh -c 'pg_ctlcluster "$(ls /etc/postgresql)" main stop >/dev/null 2>&1 || true'
-  docker exec "$target" sh -c 'printf "\nlisten_addresses = '\''%s'\''\n" "$1" >> /etc/postgresql/*/main/postgresql.conf; pg_ctlcluster "$(ls /etc/postgresql)" main start' _ "$bind"
+  docker exec "$target" sh -c 'set -eu; version=$(ls /etc/postgresql); conf="/etc/postgresql/$version/main/postgresql.conf"; test -f "$conf"; printf "\nlisten_addresses = '\''%s'\''\n" "$1" >> "$conf"; pg_ctlcluster "$version" main start' _ "$bind"
   docker exec "$target" install -d -m 755 -o redis -g redis /run/redis
   docker exec "$target" sh -c 'printf "\nbind %s\nprotected-mode yes\nunixsocket /run/redis/redis-server.sock\nunixsocketperm 700\nsave \"\"\nappendonly no\n" "$1" >> /etc/redis/redis.conf' _ "$bind"
   docker exec -d -u redis "$target" /usr/bin/redis-server /etc/redis/redis.conf --daemonize no
