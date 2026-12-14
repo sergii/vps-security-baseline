@@ -20,11 +20,18 @@ mkdir "$work/project"
 cp lab/research/kitchen/{Gemfile,kitchen.yml} "$work/project/"
 cd "$work/project"
 export BUNDLE_GEMFILE="$work/project/Gemfile" BUNDLE_PATH="$work/bundle"
-bundle install > "$out/install.log" 2>&1 || { tail -n 50 "$out/install.log"; exit 1; }
+# Hosted runner Ruby may omit the Bundler executable. Install it only into
+# the disposable research workspace, not the system or the auditor runtime.
+export GEM_HOME="$work/gems"
+export PATH="$GEM_HOME/bin:$PATH"
+ruby --version > "$out/ruby-version.txt"
+gem install bundler --version 2.6.9 --no-document > "$out/bundler-install.log" 2>&1 || { tail -n 40 "$out/bundler-install.log"; exit 1; }
+bundle _2.6.9_ --version > "$out/bundler-version.txt"
+bundle _2.6.9_ install > "$out/install.log" 2>&1 || { tail -n 50 "$out/install.log"; exit 1; }
 cp Gemfile.lock "$out/Gemfile.lock"
-bundle exec kitchen version > "$out/kitchen-version.txt"
+bundle _2.6.9_ exec kitchen version > "$out/kitchen-version.txt"
 started=$SECONDS
-bundle exec kitchen test --destroy=always > "$out/kitchen.log" 2>&1 || { tail -n 100 "$out/kitchen.log"; exit 1; }
+bundle _2.6.9_ exec kitchen test --destroy=always > "$out/kitchen.log" 2>&1 || { tail -n 100 "$out/kitchen.log"; exit 1; }
 printf '%s\n' "$((SECONDS-started))" > "$out/elapsed-seconds.txt"
 tail -n 85 "$out/kitchen.log"
 grep -Fq 'PASS explicit idempotence probe' "$out/kitchen.log"
