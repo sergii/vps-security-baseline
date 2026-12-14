@@ -1,0 +1,9 @@
+name: vps-host
+title: Ubuntu host observations
+version: 0.1.0
+supports:
+  - os-family: linux
+inputs:
+  - name: ssh_contexts
+    type: Array
+    required: true

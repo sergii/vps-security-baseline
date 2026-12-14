@@ -1,0 +1,37 @@
+name: Phase C2 - host acceptance
+on:
+  push:
+    paths:
+      - 'profiles/host/**'
+      - 'tests/acceptance/phase-c/**'
+      - 'scripts/phase-c-host.sh'
+      - 'scripts/summarize.rb'
+      - '.github/workflows/phase-c-host.yml'
+  pull_request:
+    paths:
+      - 'profiles/host/**'
+      - 'tests/acceptance/phase-c/**'
+      - 'scripts/phase-c-host.sh'
+      - 'scripts/summarize.rb'
+      - '.github/workflows/phase-c-host.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Live SSH container acceptance
+        run: bash scripts/phase-c-host.sh
+      - name: Upload synthetic results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase-c-host
+          path: artifacts/phase-c.host.*/
+          if-no-files-found: warn
+          retention-days: 7

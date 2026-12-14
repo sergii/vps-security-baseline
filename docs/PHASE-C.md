@@ -1,6 +1,6 @@
 # Phase C - Real VPS laboratory acceptance
 
-Status: C0 design complete; C1a offline model implemented, CI pending. Live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
+Status: C1 offline acceptance merged; C2 host container acceptance in progress. Live runs blocked on explicit billing/target authorization. Date: 2026-12-14.
 
 Architecture v3 remains unchanged. Phase A/B synthetic acceptance passed. This laboratory tests the auditor, not a production hardening product. No real target is weakened. Do not execute a cloud apply from untrusted CI.
 
@@ -65,3 +65,11 @@ The candidate lock is copied from actual CI artifact 16808284904 (run 4939539285
 Candidate run 49403006214 stopped at formatting before plans. Formatting corrected and diff enabled for diagnostics. The batch now explicitly runs a second private pair that exits with code 42 after both targets are created, and independently inspects all named resources after the EXIT trap. This is local failure cleanup, not a live cloud janitor.
 
 Run [49403262436](https://github.com/sergii/vps-security-baseline/actions/runs/49403262436) passed strict readonly initialization, schema validation, nine TTL tests, two verified private SSH sessions, cross-network isolation and both normal/error cleanup. Mock planning failed because randomly generated string IDs were not convertible to numeric network IDs. Override only computed IDs with distinct numeric strings and assert guard/subnet attachments. Cloud-init schema rendering follows the plan tests and has not yet run.
+
+## C1 closeout
+
+PR #1 merged into phase-a (bc158416e6db87f7342e609652ec05dc013360e7) after green push and PR C1/A/B checks. C1 offline scope: seven mock plans, nine lease tests, rendered cloud-init schema, trusted private SSH, cross-network isolation and normal/error cleanup. Real provider operations remain deferred.
+
+## C2 host container acceptance candidate
+
+The host profile now reads effective on-disk SSH configuration via the actual privileged sshd -T command plus independently specified Match contexts, config mode, effective APT periodic settings, and TCP listener scope. The independent inventory verifies exact labels, gate skips and canonical outcomes. Two internal-network containers share a base and have separate keys, no public ports and no usable password/root credentials. Configuration mutations are lab-only. The read-only auditor never changes target configuration. The fixture verifies scoped config/package/listener snapshots, exact sudo grants (unrelated sudo denied), actual privilege denial, actual SSH outage and cleanup. The test checks TCP port exposure, not PostgreSQL/Redis process identity or service configuration; harmless listeners stand in for the ports. Daily APT settings are not proof of installed security patches or timers. sshd -T reads effective on-disk configuration, not independent proof of the daemon's loaded configuration; fixture starts the daemon with the tested file. Actual host firewall, Docker workload policy, service identity/config, VM boot and live privilege contracts remain open. Do not mark C2 complete from this candidate alone. CI pending.
