@@ -8,10 +8,10 @@ require 'securerandom'
 module CollectorCases
   module_function
   NAMES = %w[provider ipv4 ipv6].freeze
-  CASES = %w[healthy exposed filtered mixed stale wrong-target wrong-run missing-token denied missing-file unavailable malformed unbound omitted detached pending wrong-provider bad-time wrong-context-run duplicate-field wrong-scan-scope scan-error].freeze
+  CASES = %w[healthy exposed filtered mixed stale wrong-target wrong-run missing-token denied missing-file unavailable malformed unbound omitted detached pending wrong-provider bad-time wrong-context-run duplicate-field duplicate-nested duplicate-provider wrong-scan-scope scan-error].freeze
 
   def context(name, variant, run_id, started_at)
-    server_id = { 'exposed' => 124, 'detached' => 125, 'pending' => 126, 'wrong-provider' => 127 }.fetch(variant, 123)
+    server_id = { 'exposed' => 124, 'detached' => 125, 'pending' => 126, 'wrong-provider' => 127, 'duplicate-provider' => 128 }.fetch(variant, 123)
     scope = name == 'provider' ? { 'guard_id' => server_id + 100, 'kind' => 'provider-guard' } :
       { 'family' => name, 'target' => name == 'ipv4' ? '127.0.0.1' : '::1', 'protocol' => 'tcp', 'ports' => [18080, 18081], 'vantage' => 'runner-loopback-fixture' }
     identity = name == 'provider' ? { 'provider_server_id' => server_id,
@@ -66,7 +66,7 @@ module CollectorCases
         else
           # Deterministic native XML inputs supplement the real loopback scan.
           states = case variant
-                   when 'exposed' then %w[open closed]
+                   when 'exposed', 'wrong-context-run' then %w[open closed]
                    when 'filtered' then %w[filtered closed]
                    when 'mixed' then %w[open filtered]
                    when 'omitted' then ['closed']
@@ -97,6 +97,7 @@ module CollectorCases
         next if variant == 'missing-file' && name == 'ipv6'
         encoded = JSON.generate(e)
         encoded = encoded.sub(/\A\{/, '{"schema_version":1,') if variant == 'duplicate-field' && name == 'ipv6'
+        encoded = encoded.sub('"ports":{', '"ports":{"18080":"open",') if variant == 'duplicate-nested' && name == 'ipv6'
         File.write(File.join(path, "#{name}.json"), encoded)
       end
     end
@@ -130,7 +131,7 @@ module CollectorCases
       specs.map do |id, label, gate, deps|
         spec = { profile: 'vps-cloud-network', id: id, layer: name == 'provider' ? 'provider' : 'network', required: true, assertion_count: 1, assertion_labels: [[label]] }
         spec[:gate] = gate if gate
-        spec[:requires] = deps.map { |d| ['vps-cloud-network', d] } unless deps.empty?
+        spec[:requires] = (['run-context-integrity'] + deps).map { |d| ['vps-cloud-network', d] }
         spec
       end
     end
@@ -149,17 +150,17 @@ module CollectorCases
           expected["#{n}-#{p}-observed"] = expected["#{n}-#{p}-policy"] = 'MISSING_EVIDENCE'
           expected["#{n}-18080-policy"] = 'FAIL' if name == 'mixed'
         end
-      when 'stale', 'missing-file', 'unavailable', 'unbound', 'wrong-target', 'wrong-run', 'malformed', 'bad-time', 'duplicate-field', 'wrong-scan-scope', 'scan-error'
-        status = %w[wrong-target malformed bad-time duplicate-field wrong-scan-scope scan-error].include?(name) ? 'ERROR' : 'MISSING_EVIDENCE'
+      when 'stale', 'missing-file', 'unavailable', 'unbound', 'wrong-target', 'wrong-run', 'malformed', 'bad-time', 'duplicate-field', 'duplicate-nested', 'wrong-scan-scope', 'scan-error'
+        status = %w[wrong-target malformed bad-time duplicate-field duplicate-nested wrong-scan-scope scan-error].include?(name) ? 'ERROR' : 'MISSING_EVIDENCE'
         expected.keys.grep(/\Aipv6-/).each { |k| expected[k] = status unless k == 'ipv6-integrity' && status != 'ERROR' }
       when 'missing-token', 'denied', 'pending'
         expected['provider-available'] = expected['provider-guard-policy'] = 'MISSING_EVIDENCE'
       when 'detached'
         expected['provider-guard-policy'] = 'FAIL'
-      when 'wrong-provider'
+      when 'wrong-provider', 'duplicate-provider'
         %w[provider-integrity provider-available provider-guard-policy].each { |k| expected[k] = 'ERROR' }
       when 'wrong-context-run'
-        expected['run-context-integrity'] = 'ERROR'
+        expected.transform_values! { 'ERROR' }
       when 'live'
         %w[ipv4 ipv6].each do |n|
           expected["#{n}-18080-policy"] = 'FAIL'

@@ -12,10 +12,30 @@ module CloudNetwork
   module_function
   LIMIT = 1_048_576
 
-  class StrictObject < Hash
+  # Do not subclass Hash: newer JSON C parsers can insert directly into
+  # Hash subclasses without invoking an overridden []= method.
+  class StrictObject
+    attr_reader :fields
+
+    def initialize
+      @fields = {}
+    end
+
     def []=(key, value)
-      raise JSON::ParserError, 'duplicate JSON field' if key?(key)
-      super
+      raise JSON::ParserError, 'duplicate JSON field' if @fields.key?(key)
+      @fields[key] = value
+    end
+
+    def self.unwrap(value)
+      case value
+      when StrictObject then value.fields.transform_values { |v| unwrap(v) }
+      when Array then value.map { |v| unwrap(v) }
+      else value
+      end
+    end
+
+    def self.parse(text)
+      unwrap(JSON.parse(text, object_class: self))
     end
   end
 
@@ -60,7 +80,7 @@ module CloudNetwork
         end
       end
     end
-    JSON.parse(body, object_class: StrictObject)
+    StrictObject.parse(body)
   end
 
   def provider(context, port, token)

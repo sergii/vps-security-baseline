@@ -1,8 +1,9 @@
 # frozen_string_literal: true
+consistent_run = vps_collector_evidence('provider').consistent_run?
 control 'run-context-integrity' do
   impact 1.0
   describe 'cross-layer run context' do
-    it('has one independently prepared run identity and start time') { expect(vps_collector_evidence('provider').consistent_run?).to eq true }
+    it('has one independently prepared run identity and start time') { expect(consistent_run).to eq true }
   end
 end
 
@@ -12,20 +13,22 @@ end
   availability = "#{name}-available"
   control integrity do
     impact 1.0
+    only_if('GATE:run-context-integrity') { consistent_run }
     describe "#{name} evidence integrity" do
       it('is valid') { expect(state != :error).to eq true }
     end
   end
   pending = name == 'provider' && state == :valid && data['attachments'].any? { |a| a['status'] == 'pending' }
-  ready = state == :valid && !pending
+  ready = consistent_run && state == :valid && !pending
+  integrity_blocker = consistent_run ? integrity : 'run-context-integrity'
   control availability do
     impact 1.0
-    only_if("GATE:#{integrity}") { state != :error }
+    only_if("GATE:#{integrity_blocker}") { consistent_run && state != :error }
     describe "#{name} evidence availability" do
       it('is complete') { expect(ready).to eq true }
     end
   end
-  blocker = state == :error ? integrity : availability
+  blocker = !consistent_run ? 'run-context-integrity' : state == :error ? integrity : availability
   if name == 'provider'
     control 'provider-guard-policy' do
       impact 1.0

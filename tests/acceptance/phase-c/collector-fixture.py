@@ -14,7 +14,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer " + marker:
             self.send_error(403)
             return
-        if self.path in tuple("/v1/servers/" + str(n) for n in range(123, 128)):
+        if self.path in tuple("/v1/servers/" + str(n) for n in range(123, 129)):
             n = int(self.path.rsplit("/", 1)[1])
             attachments = [] if n == 125 else [{"id": n + 100, "status": "pending" if n == 126 else "applied"}]
             data = {"server": {"id": 999 if n == 127 else n, "public_net": {
@@ -28,7 +28,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
-        body = json.dumps(data).encode()
+        body = json.dumps(data)
+        if self.path == "/v1/servers/128":
+            # Duplicate nested server ID with the correct value last.
+            body = body.replace('"id": 128', '"id": 999, "id": 128', 1)
+        body = body.encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
