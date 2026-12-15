@@ -111,3 +111,19 @@ Run [49418042407](https://github.com/sergii/vps-security-baseline/actions/runs/4
 ## C4a first integration slice (composite laboratory surfaces)
 
 The finalizer now reads report and process metadata independently, bounds file reads, rejects symlinks and duplicate JSON keys, retains valid native findings on missing exit metadata while failing closed, and publishes summaries without overwriting an existing file. The composite acceptance runner executes all three existing harnesses from a fresh git archive under one parent run ID, preserving their independent expected inventories and wrapper exits. Seven cases combine healthy, noncompliant, mixed, missing exit, missing report, duplicate native report and actual SSH outage results. Only normalized summaries are published; report references and digests refer to private, ephemeral native reports. This is deliberately an orchestration integration slice, not proof of one target identity: host containers, runner Docker, simulated provider and loopback network observations are distinct surfaces. Same-target binding and actual VPS acceptance remain open. CI pending.
+
+## C4a closeout
+
+PR #4 merged at d51ec6bb5ca14f0f64bfb93416aa51381cd6b092 after eight green push/PR workflows. Composite acceptance remains explicitly not same-target proof.
+
+## C4b private identity slice candidate
+
+Two separately provisioned disposable containers on distinct internal networks, with distinct SSH host keys and immutable container IDs. The trusted fixture manager prepares descriptors before collecting facts. Real strict-key SSH reads a fixture-owned immutable identity marker, Docker inspect reads actual container identity/network address, and a real Nmap client observes SSH on the matching private IP. An independent-in-time loopback registry of provisioned mappings stands in for the cloud provider. Each scenario is evaluated by Cinc using independent inventory; actual other-target evidence is substituted one layer at a time, plus missing, stale, wrong-run, actual wrong-host-key rejection, wrong scope and mixed cases. No credentials or raw artifacts are published. This only proves private container identity binding against the fixture manager's records, not real provider-to-host attestation, Docker workloads on a VPS, public IPv4/IPv6, or identity-bound production reports. No cloud apply or paid resource. CI pending.
+
+Follow-up review makes descriptor validity strictly boolean and adds eight deterministic unit tests for type/shape, matching layers, partial observations, contradiction precedence, wrong run, expiry and invalid time. The container acceptance remains pending.
+
+[Run 49427965726](https://github.com/sergii/vps-security-baseline/actions/runs/49427965726) passed 8 identity contract unit tests and 11 native identity cases with actual SSH wrong-key rejection and independent cleanup.
+
+## C4b native-report binding candidate
+
+Run a narrow native Cinc host profile over the actual authenticated SSH connection to both private targets, including an in-report instance marker gate and a deliberately differing SSH config mode. The trusted fixture executor seals native report bytes, stage, exit and independently collected SSH identity. The finalizer blocks all findings of an unbound report, including apparent FAILs; preserves genuine independently bound findings if the separate exit file is missing, but still reports execution ERROR. Eleven cases verify matching healthy/violation, swapped report, swapped report plus receipt, absent/stale/wrong-run receipt, modified bytes, mismatched/missing exit and actual wrong expected instance inside the native report. Receipts are not signatures and assume a trusted private executor; no malicious-runner defense or live VPS readiness. This binds the narrow host native profile only, not the earlier composite Docker/provider/network reports. CI pending.

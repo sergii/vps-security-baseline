@@ -1,0 +1,5 @@
+name: vps-target-identity
+title: Same-target laboratory identity binding
+version: 0.1.0
+supports:
+  - os-family: linux

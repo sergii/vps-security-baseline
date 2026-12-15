@@ -4,6 +4,7 @@ require 'digest'
 require 'time'
 require_relative 'summarize'
 require_relative 'strict_json'
+require_relative 'report_binding'
 
 # Finalization of independent stages. The inventory and run descriptor come
 # from trusted configuration, never from the reports under examination.
@@ -68,6 +69,23 @@ module AuditRun
 
     findings = AuditSummary.normalize(report: report, expected: spec.fetch(:inventory),
       native_exit: native_exit, as_of: as_of, aliases: spec.fetch(:aliases, []))
+    binding = nil
+    if spec.key?(:binding_descriptor)
+      begin
+        receipt_path = File.join(directory, "#{name}.binding.json")
+        receipt = File.exist?(receipt_path) || File.symlink?(receipt_path) ? AuditStrictJSON.parse(bounded_read(receipt_path, 65_536)) : nil
+        binding = ReportBinding.classify(descriptor: spec.fetch(:binding_descriptor), stage: name,
+          receipt: receipt, report_sha256: digest, native_exit: native_exit)
+      rescue JSON::ParserError, ArgumentError, SystemCallError
+        binding = :error
+      end
+      unless binding == :valid
+        # An unbound report cannot establish a pass OR a violation on this target.
+        status = binding == :missing ? 'MISSING_EVIDENCE' : 'ERROR'
+        findings = spec.fetch(:inventory).map { |i| AuditSummary.finding(i, status, 'unbound_native_report') }
+        findings << AuditSummary.finding({ id: "#{name}-binding", profile: 'audit', layer: 'identity', required: true }, status, 'unbound_native_report')
+      end
+    end
     if state != 'reported'
       findings << AuditSummary.finding({ id: "#{name}-execution", profile: 'audit',
         layer: 'execution', required: true }, 'ERROR', state)
@@ -82,7 +100,7 @@ module AuditRun
     end
     [{ name: name, native_exit: native_exit, state: state,
        report_ref: digest ? "#{name}.json" : nil, report_sha256: digest,
-       harness_exit: spec[:harness_exit] }, findings]
+       harness_exit: spec[:harness_exit], binding: binding&.to_s }, findings]
   end
 
   def finalize(directory:, run:, stages:)

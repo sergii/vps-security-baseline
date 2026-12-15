@@ -1,0 +1,9 @@
+name: vps-bound-host
+title: Native SSH report identity fixture
+version: 0.1.0
+supports:
+  - os-family: linux
+inputs:
+  - name: expected_instance_id
+    type: String
+    required: true
