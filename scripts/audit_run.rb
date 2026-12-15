@@ -110,7 +110,18 @@ module AuditRun
     keys = stages.flat_map { |s| s.fetch(:inventory).map { |i| [i.fetch(:profile), i.fetch(:id)] } }
     raise ArgumentError, 'duplicate expected controls' unless keys.uniq == keys
     as_of = Date.iso8601(run.fetch(:as_of))
+    # All-stage binding uses one trusted descriptor, never a descriptor
+    # copied from each receipt. Missing or inconsistent run identity fails closed.
+    if run.key?(:binding_descriptor)
+      descriptor = run[:binding_descriptor]
+      descriptor = nil unless IdentityContract.valid_descriptor?(descriptor) && descriptor['run_id'] == run[:id]
+      stages = stages.map { |s| s.merge(binding_descriptor: descriptor) }
+    end
     reports = stages.map { |s| stage(directory, s, as_of) }
+    if run.key?(:binding_descriptor) && names.sort != ReportBinding::STAGE_LAYERS.keys.sort
+      reports.first.last << AuditSummary.finding({ id: 'bound-stage-coverage', profile: 'audit',
+        layer: 'execution', required: true }, 'ERROR', 'missing_or_unexpected_bound_stage')
+    end
     summary = AuditSummary.aggregate(reports.flat_map(&:last), scope: run.fetch(:scope))
     summary[:schema_version] = 1
     summary[:run] = run.merge(finished_at: Time.now.utc.iso8601, stages: reports.map(&:first),

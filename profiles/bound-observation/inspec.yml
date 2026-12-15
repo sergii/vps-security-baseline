@@ -1,0 +1,9 @@
+name: vps-bound-observation
+title: Private target policy observation
+version: 0.1.0
+supports:
+  - os-family: linux
+inputs:
+  - name: observation_layer
+    type: String
+    required: true

@@ -4,6 +4,7 @@ on:
     paths:
       - 'profiles/identity/**'
       - 'profiles/bound-host/**'
+      - 'profiles/bound-observation/**'
       - 'scripts/report_binding.rb'
       - 'scripts/audit_run.rb'
       - 'tests/acceptance/phase-c/identity*'
@@ -17,6 +18,7 @@ on:
     paths:
       - 'profiles/identity/**'
       - 'profiles/bound-host/**'
+      - 'profiles/bound-observation/**'
       - 'scripts/report_binding.rb'
       - 'scripts/audit_run.rb'
       - 'tests/acceptance/phase-c/identity*'

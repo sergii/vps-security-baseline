@@ -57,14 +57,18 @@ AllowUsers audit
 AuthorizedKeysFile .ssh/authorized_keys
 SSHD
   mode=600
-  [[ $v != b ]] || mode=644
+  if [[ $v == b ]]; then
+    mode=644
+    # An extra harmless SSH listener on the private fixture only.
+    docker exec "$target" sh -c 'printf "\nPort 18081\n" >> /etc/ssh/sshd_config'
+  fi
   docker exec "$target" chmod "$mode" /etc/ssh/sshd_config
   docker exec "$target" /usr/sbin/sshd -t
   docker exec -d "$target" /usr/sbin/sshd -D -e
   server=101
   [[ $v != b ]] || server=102
   ruby "$cases" descriptor "$work/$v" "$id" "$ip" "$fingerprint" "$server" "$run" "$started"
-  ruby -rjson -e 'puts JSON.generate(server_id:Integer(ARGV[0]),private_ipv4:ARGV[1])' "$server" "$ip" > "$work/registry/$server.json"
+  ruby -rjson -e 'puts JSON.generate(server_id:Integer(ARGV[0]),private_ipv4:ARGV[1],guard_attached:ARGV[0]=="101")' "$server" "$ip" > "$work/registry/$server.json"
 done
 # The registry represents trusted fixture provisioning records, not real cloud data.
 python3 - "$work/registry" "$work/port" <<'PY' &
@@ -88,7 +92,7 @@ for v in a b; do
   ruby "$cases" observe "$work/$v" ssh "$ip" "$fingerprint" "$observed"
   docker inspect "$target" | ruby "$cases" observe "$work/$v" docker "$target"
   ruby "$cases" observe "$work/$v" provider "$(cat "$work/port")"
-  docker run --rm --network "$target" "$name:fixture" nmap -n -Pn -sT --max-retries 1 --host-timeout 10s -p 22 -oX - "$ip" > "$work/$v.xml"
+  docker run --rm --network "$target" "$name:fixture" nmap -n -Pn -sT --max-retries 1 --host-timeout 10s -p 22,18081 -oX - "$ip" > "$work/$v.xml"
   ruby "$cases" observe "$work/$v" network "$work/$v.xml"
 done
 # Run the actual Cinc SSH profile with strict transport and an identity gate
@@ -119,6 +123,24 @@ cp "$work/a/descriptor.json" "$work/a/ssh.json" "$work/wrong-instance/"
 expected=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["instance_id"]' "$work/b/descriptor.json")
 bound_audit a "$work/wrong-instance" "$expected"
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" -v "$work:/work:rw" --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" /repo/tests/acceptance/phase-c/identity-reports.rb verify /work /work/results
+
+# Local Cinc stages receive only projected facts, no socket or credentials.
+# Reuse the same canonical identity and strict JSON library sources.
+mkdir -p "$work/observation-profile"
+cp -R "$root/profiles/bound-observation/." "$work/observation-profile/"
+cp "$root/profiles/identity/libraries/"{identity_contract,strict_json}.rb "$work/observation-profile/libraries/"
+for v in a b; do
+  for layer in docker provider network; do
+    mkdir "$work/$v-$layer-input"
+    cp "$work/$v/descriptor.json" "$work/$v/$layer.policy.json" "$work/$v-$layer-input/"
+    printf 'observation_layer: "%s"\n' "$layer" > "$work/$v-$layer-input/inputs.yml"
+    code=0
+    docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges -v "$work/$v-$layer-input:/fixture:ro" -v "$work/observation-profile:/profile:ro" -v "$work/$v:/artifacts:rw" "$image" exec /profile -t local:// --input-file /fixture/inputs.yml --no-create-lockfile --reporter "json:/artifacts/$layer.json.report" > "$work/$v/$layer.report.log" 2>&1 || code=$?
+    printf '%s\n' "$code" > "$work/$v/$layer.exit"
+    ruby tests/acceptance/phase-c/identity-all-stages.rb seal "$work/$v" "$layer"
+  done
+done
+docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" -v "$work:/work:rw" --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" /repo/tests/acceptance/phase-c/identity-all-stages.rb verify /work /work/results
 
 # Actual wrong-key attempt: retain target A and its client identity, replace
 # only the independently provisioned host-key expectation with target B's key.
