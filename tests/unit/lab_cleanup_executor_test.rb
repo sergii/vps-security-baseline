@@ -3,6 +3,8 @@ require 'minitest/autorun'
 require 'tmpdir'
 require 'socket'
 require 'uri'
+require 'open3'
+require 'rbconfig'
 require_relative '../../scripts/lab_cleanup_executor'
 
 class LabCleanupExecutorTest < Minitest::Test
@@ -192,6 +194,95 @@ class LabCleanupExecutorTest < Minitest::Test
   def test_wrong_request_cannot_reopen_ledger
     @request['project_id'] = 43
     assert_equal 'blocked', cleanup[:status]
+    assert_empty @deletes
+  end
+  def write_request
+    File.open(File.join(@directory, 'request.json'), File::WRONLY | File::CREAT | File::TRUNC, 0o600) do |file|
+      file.write(JSON.generate(@request))
+    end
+  end
+
+  def janitor
+    script = File.expand_path('../../scripts/lab_ttl_janitor.rb', __dir__)
+    out, err, status = Open3.capture3(RbConfig.ruby, script, '--fixture', @directory, @server.addr[1].to_s)
+    assert_empty err
+    [JSON.parse(out), status.exitstatus]
+  end
+
+  def kill_producer_after_intent(confirm:)
+    write_request
+    script = File.expand_path('../../scripts/resource_ledger.rb', __dir__)
+    code = <<~'RUBY'
+      require ARGV[0]
+      request = JSON.parse(File.read(File.join(ARGV[1], 'request.json')))
+      ledger = ResourceLedger.new(ARGV[1], request)
+      name = 'vps-lab-fixture-run-hardened'
+      ledger.begin_create!('server', name)
+      ledger.confirm_created!('server', name, 10) if ARGV[2] == 'true'
+      Process.kill('KILL', Process.pid)
+    RUBY
+    # The parent owns the simulator; only the separate producer dies.
+    @rows << {'type' => 'server', 'id' => 10, 'name' => 'vps-lab-fixture-run-hardened', 'labels' => {
+      'owner' => C1Lease::OWNER, 'run_id' => @request['run_id'],
+      'created_at' => Time.iso8601(@start).strftime('%Y%m%dt%H%M%Sz'),
+      'expires_at' => Time.iso8601(@finish).strftime('%Y%m%dt%H%M%Sz')}}
+    out, err, status = Open3.capture3(RbConfig.ruby, '-e', code, script, @directory, confirm.to_s)
+    assert_empty out
+    assert_empty err
+    assert status.signaled?
+    assert_equal Signal.list.fetch('KILL'), status.termsig
+  end
+
+  def test_independent_janitor_recovers_after_producer_sigkill
+    kill_producer_after_intent(confirm: true)
+    result, code = janitor
+    assert_equal 0, code
+    assert_equal 'zero_owned_resources', result['status']
+    assert_equal [['server', 10]], @deletes
+    assert_empty @rows
+    assert_equal 'sealed', @ledger.snapshot['state']
+    assert_raises(ResourceLedger::Invalid) { @ledger.begin_create!('network', 'vps-lab-fixture-run-hardened') }
+    assert_equal 'zero_owned_resources', janitor.first['status']
+    assert_equal 1, @deletes.size
+  end
+
+  def test_independent_janitor_refuses_uncertain_creation_after_sigkill
+    kill_producer_after_intent(confirm: false)
+    result, code = janitor
+    assert_equal 1, code
+    assert_equal 'unresolved_intent', result['status']
+    assert_empty @deletes
+    assert_equal 1, @rows.size
+  end
+
+  def test_independent_janitor_respects_lock
+    add('server', 10)
+    write_request
+    @ledger.synchronize do
+      result, code = janitor
+      assert_equal 3, code
+      assert_equal 'busy', result['status']
+      assert_empty @deletes
+    end
+    assert_equal 'zero_owned_resources', janitor.first['status']
+  end
+
+  def test_independent_janitor_refuses_wrong_request_and_symlink
+    add('server', 10)
+    @request['project_id'] = 43
+    write_request
+    assert_equal 'blocked', janitor.first['status']
+    path = File.join(@directory, 'request.json')
+    File.unlink(path)
+    File.symlink('/dev/null', path)
+    assert_equal 'blocked', janitor.first['status']
+    assert_empty @deletes
+  end
+
+  def test_expire_does_not_fence_unexpired_ledger
+    add('server', 10)
+    assert_equal 'not_expired', @ledger.expire!(now: Time.iso8601(@finish) - 1)
+    assert_equal 'open', @ledger.snapshot['state']
     assert_empty @deletes
   end
 end
