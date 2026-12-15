@@ -16,7 +16,9 @@ request = {'run_id' => 'mock-run', 'project_id' => 42, 'image_id' => 123456,
   'created_at' => '2026-12-14T12:00:00Z', 'expires_at' => '2026-12-14T13:00:00Z',
   'quote_expires_at' => '2026-12-14T13:00:00Z', 'estimated_cost_eur_micros' => 100_000,
   'public_ipv4' => false, 'public_ipv6' => false, 'external_probe' => false, 'backups' => false}
-check = ->(p) { PrivatePlanGate.review(plan: p, request: request) }
+keys = {'admin' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  'audit' => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'}
+check = ->(p) { PrivatePlanGate.review(plan: p, request: request, expected_keys: keys) }
 abort 'actual mock plan rejected' unless check.call(plan) == 'private_plan_review_only'
 puts 'PASS actual private pair mock JSON plan'
 
@@ -39,6 +41,18 @@ mutations = {
   'wrong-image' => ->(p) { server(p)['after']['image'] = 'rolling' },
   'backups' => ->(p) { server(p)['after']['backups'] = true },
   'wrong-owner' => ->(p) { server(p)['after']['labels']['owner'] = 'foreign' },
+  'wrong-firewall-id' => ->(p) { server(p)['after']['firewall_ids'] = [999] },
+  'wrong-subnet-id' => ->(p) { server(p)['after']['network'].first['subnet_id'] = '999-10.91.1.0/24' },
+  'additional-network' => ->(p) { server(p)['after']['network'] << server(p)['after']['network'].first.dup },
+  'alias-ip' => ->(p) { server(p)['after']['network'].first['alias_ips'] = ['10.91.1.99'] },
+  'unknown-guard-id' => ->(p) { server(p)['after_unknown']['firewall_ids'] = true },
+  'foreign-network' => ->(p) { p['resource_changes'].find { |r| r['type'] == 'hcloud_network_subnet' }['change']['after']['network_id'] = 999 },
+  'changed-bootstrap' => ->(p) { server(p)['after']['user_data'] = "#cloud-config\nssh_pwauth: true\n" },
+  'duplicate-bootstrap-key' => ->(p) {
+    p['resource_changes'].select { |r| r['type'] == 'hcloud_server' }.each do |r|
+      r['change']['after']['user_data'] += "\"ssh_pwauth\": false\n"
+    end
+  },
   'unguarded-firewall' => ->(p) { p['resource_changes'].find { |r| r['type'] == 'hcloud_firewall' }['change']['after']['rule'] = [{}] }
 }
 mutations.each do |name, mutation|
