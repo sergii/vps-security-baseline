@@ -53,6 +53,16 @@ class AuditRunTest < Minitest::Test
       assert_equal 0, JSON.parse(File.read(File.join(dir, 'summary.json')))['exit_code']
     end
   end
+  def test_live_labels_cannot_elevate_partial_inventory
+    Dir.mktmpdir do |dir|
+      report(dir, 'host', 'passed', 0)
+      result = AuditRun.finalize(directory: dir, run: { mode: 'live', scope: 'full', as_of: '2026-12-14' },
+        stages: [spec('host')])
+      assert_equal 0, result[:exit_code]
+      refute result[:full_compliance]
+    end
+  end
+
   def test_missing_exit_keeps_confirmed_failure
     Dir.mktmpdir do |dir|
       report(dir, 'host', 'failed', 100)

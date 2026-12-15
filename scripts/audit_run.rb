@@ -126,8 +126,8 @@ module AuditRun
     summary[:schema_version] = 1
     summary[:run] = run.merge(finished_at: Time.now.utc.iso8601, stages: reports.map(&:first),
       expected_controls: keys.map { |profile, id| { profile: profile, id: id } })
-    summary[:full_compliance] = run[:mode] == 'live' && run.fetch(:scope) == 'full' &&
-      summary[:complete] && summary[:exit_code].zero?
+    # Live orchestration and its authoritative inventory are not implemented.
+    summary[:full_compliance] = false
     summary
   end
 
