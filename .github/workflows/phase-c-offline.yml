@@ -6,6 +6,9 @@ on:
       - 'scripts/phase-c-*.sh'
       - 'scripts/c1-lease.rb'
       - 'scripts/lab_preflight.rb'
+      - 'scripts/hetzner_inventory.rb'
+      - 'scripts/strict_json.rb'
+      - 'tests/unit/hetzner_inventory_test.rb'
       - 'tests/unit/lab_preflight_test.rb'
       - 'scripts/c1-cleanup-test.sh'
       - 'tests/unit/c1_lease_test.rb'
@@ -16,6 +19,9 @@ on:
       - 'scripts/phase-c-*.sh'
       - 'scripts/c1-lease.rb'
       - 'scripts/lab_preflight.rb'
+      - 'scripts/hetzner_inventory.rb'
+      - 'scripts/strict_json.rb'
+      - 'tests/unit/hetzner_inventory_test.rb'
       - 'tests/unit/lab_preflight_test.rb'
       - 'scripts/c1-cleanup-test.sh'
       - 'tests/unit/c1_lease_test.rb'
@@ -46,6 +52,9 @@ jobs:
       - name: Private plan authorization and exact-ID cleanup contracts
         if: success() || failure()
         run: ruby tests/unit/lab_preflight_test.rb
+      - name: Read-only provider inventory pagination (loopback HTTP)
+        if: success() || failure()
+        run: ruby tests/unit/hetzner_inventory_test.rb
       - name: Private management access and independent network boundary
         if: success() || failure()
         run: bash scripts/phase-c-local-pair.sh
