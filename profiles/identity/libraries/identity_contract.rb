@@ -37,7 +37,7 @@ module IdentityContract
       d['instance_id'].is_a?(String) && d['instance_id'].match?(/\A[0-9a-f]{64}\z/) &&
       d['fingerprint'].is_a?(String) && d['fingerprint'].match?(/\ASHA256:[A-Za-z0-9+\/]{43}\z/) &&
       private_ipv4?(d['private_ipv4']) && d['server_id'].is_a?(Integer) && d['server_id'].positive? &&
-      d['ttl_seconds'].is_a?(Integer) && d['ttl_seconds'].between?(1, 300) && timestamp(d['started_at'])
+      d['ttl_seconds'].is_a?(Integer) && d['ttl_seconds'].between?(1, 300) && !!timestamp(d['started_at'])
   rescue ArgumentError
     false
   end

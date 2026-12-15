@@ -6,6 +6,7 @@ on:
       - 'tests/acceptance/phase-c/identity*'
       - 'tests/acceptance/phase-c/identity-target/**'
       - 'scripts/phase-c-identity.sh'
+      - 'tests/unit/identity_contract_test.rb'
       - 'scripts/strict_json.rb'
       - 'scripts/summarize.rb'
       - '.github/workflows/phase-c-identity.yml'
@@ -15,6 +16,7 @@ on:
       - 'tests/acceptance/phase-c/identity*'
       - 'tests/acceptance/phase-c/identity-target/**'
       - 'scripts/phase-c-identity.sh'
+      - 'tests/unit/identity_contract_test.rb'
       - 'scripts/strict_json.rb'
       - 'scripts/summarize.rb'
       - '.github/workflows/phase-c-identity.yml'
@@ -33,6 +35,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ruby-rexml
+      - name: Identity contract unit tests
+        run: ruby tests/unit/identity_contract_test.rb
       - name: Private target identity acceptance
         run: bash scripts/phase-c-identity.sh
       - name: Upload normalized synthetic summaries
