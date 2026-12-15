@@ -10,11 +10,11 @@ module LabCleanupExecutor
   FIXTURE_TOKEN = 'f' * 64
   MAX_STEPS = 6
 
-  def cleanup(ledger:, fixture_port:, expired_only:, clock: -> { Time.now.utc })
+  def cleanup(ledger:, fixture_port:, expired_only:, nonblock: false, clock: -> { Time.now.utc })
     return {status: 'blocked', deleted: []} unless fixture_port.is_a?(Integer) && fixture_port.between?(1, 65535) &&
       [true, false].include?(expired_only)
     deleted = []
-    ledger.with_sealed do |state|
+    ledger.with_sealed(nonblock: nonblock) do |state|
       request = state.fetch('request')
       binding = {'project_id' => request.fetch('project_id'), 'token_sha256' => Digest::SHA256.hexdigest(FIXTURE_TOKEN)}
       previous = nil
@@ -39,6 +39,8 @@ module LabCleanupExecutor
       end
       {status: 'blocked', deleted: deleted}
     end
+  rescue ResourceLedger::Busy
+    {status: 'busy', deleted: deleted || []}
   rescue ResourceLedger::Invalid
     {status: 'blocked', deleted: deleted || []}
   end

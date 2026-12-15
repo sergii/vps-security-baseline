@@ -9,6 +9,7 @@ on:
       - 'scripts/hetzner_inventory.rb'
       - 'scripts/resource_ledger.rb'
       - 'scripts/lab_cleanup_executor.rb'
+      - 'scripts/lab_ttl_janitor.rb'
       - 'tests/unit/lab_cleanup_executor_test.rb'
       - 'scripts/strict_json.rb'
       - 'tests/unit/hetzner_inventory_test.rb'
@@ -25,6 +26,7 @@ on:
       - 'scripts/hetzner_inventory.rb'
       - 'scripts/resource_ledger.rb'
       - 'scripts/lab_cleanup_executor.rb'
+      - 'scripts/lab_ttl_janitor.rb'
       - 'tests/unit/lab_cleanup_executor_test.rb'
       - 'scripts/strict_json.rb'
       - 'tests/unit/hetzner_inventory_test.rb'
@@ -61,7 +63,7 @@ jobs:
       - name: Read-only provider inventory pagination (loopback HTTP)
         if: success() || failure()
         run: ruby tests/unit/hetzner_inventory_test.rb
-      - name: Durable resource ledger and loopback cleanup execution
+      - name: Durable resource ledger, cleanup and independent TTL recovery
         if: success() || failure()
         run: ruby tests/unit/lab_cleanup_executor_test.rb
       - name: Private management access and independent network boundary

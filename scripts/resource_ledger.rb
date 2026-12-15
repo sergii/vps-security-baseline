@@ -11,6 +11,7 @@ require_relative 'strict_json'
 class ResourceLedger
   MAX_BYTES = 65_536
   class Invalid < StandardError; end
+  class Busy < Invalid; end
 
   def initialize(directory, request)
     raise Invalid unless LabPreflight.valid_request?(request)
@@ -22,10 +23,11 @@ class ResourceLedger
     @lock = File.join(@directory, 'ledger.lock')
   end
 
-  def synchronize
+  def synchronize(nonblock: false)
     File.open(@lock, File::RDWR | File::CREAT | File::NOFOLLOW, 0o600) do |lock|
       raise Invalid unless lock.stat.file? && lock.stat.uid == Process.uid && (lock.stat.mode & 0o777) == 0o600
-      lock.flock(File::LOCK_EX)
+      acquired = lock.flock(File::LOCK_EX | (nonblock ? File::LOCK_NB : 0))
+      raise Busy unless acquired
       yield
     end
   rescue SystemCallError, IOError, JSON::ParserError, ArgumentError, TypeError
@@ -77,9 +79,24 @@ class ResourceLedger
     end
   end
 
+  # Expiry fences future cooperating create intents, but does not
+  # resolve uncertain requests that may have reached the provider.
+  def expire!(now: Time.now.utc)
+    synchronize(nonblock: true) do
+      state = load_state
+      return 'not_expired' if now < LabPreflight.timestamp(@request.fetch('expires_at'))
+      return 'unresolved_intent' unless state['pending'].nil?
+      if state['state'] == 'open'
+        state['state'] = 'sealed'
+        persist(state)
+      end
+      'sealed'
+    end
+  end
+
   # Hold the same lock across cleanup to serialize cooperating executors.
-  def with_sealed
-    synchronize do
+  def with_sealed(nonblock: false)
+    synchronize(nonblock: nonblock) do
       state = load_state
       raise Invalid unless state['state'] == 'sealed' && state['pending'].nil?
       yield state
