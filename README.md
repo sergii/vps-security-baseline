@@ -2,6 +2,7 @@
 
 Reusable executable security specification for VPS infrastructure. Architecture v3 is frozen; Phase A runtime acceptance is complete; Phase B synthetic evidence and outcome acceptance is complete; both lab lifecycle spikes passed; Phase C offline validation is in development. This is not yet a production auditor.
 
+- [Development CLI quickstart](docs/CLI.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [ADRs](docs/adr/README.md)
 - [Testing laboratory](docs/TESTING.md)

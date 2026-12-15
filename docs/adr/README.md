@@ -11,6 +11,7 @@ These MADR-style records specify the implementation contracts for the accepted a
 | [003](0003-outcome-semantics-and-exit-codes.md) | Outcome semantics and exit codes |
 | [004](0004-execution-and-privilege-model.md) | Execution and privilege model |
 | [005](0005-laboratory-lifecycle.md) | Laboratory lifecycle |
+| [006](0006-public-cli-and-product-interface.md) | Public CLI and product interface (proposed) |
 
 Keep architecture v3 frozen. Record a material change in a superseding ADR with the concrete finding, alternatives, rationale and consequences. Runtime-specific assumptions remain subject to Phase A. Phase B must pass before Phase C. Deferred providers and tools remain backlog only.
 
