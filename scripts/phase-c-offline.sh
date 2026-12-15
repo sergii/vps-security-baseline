@@ -19,6 +19,9 @@ run=(env -i "HOME=$work/home" "PATH=$PATH" TF_IN_AUTOMATION=1 "$work/bin/tofu" "
 "${run[@]}" init -backend=false -input=false -lockfile=readonly -no-color 2>&1 | tee "$out/init.log"
 "${run[@]}" validate -no-color 2>&1 | tee "$out/validate.log"
 "${run[@]}" test -no-color 2>&1 | tee "$out/test.log"
+# Review the mock plan without publishing raw plan data.
+"${run[@]}" test -verbose -json -no-color > "$work/mock-plan.jsonl"
+ruby "$root/tests/acceptance/phase-c/private-plan-gate.rb" "$work/mock-plan.jsonl" | tee "$out/plan-gate.log"
 cmp "$root/lab/hetzner/offline/.terraform.lock.hcl" "$work/config/.terraform.lock.hcl"
 cp "$work/config/.terraform.lock.hcl" "$out/provider-lock.hcl"
 # Render actual HCL cloud-config with freshly generated synthetic public keys.
