@@ -53,4 +53,53 @@ class AuditRunTest < Minitest::Test
       assert_equal 0, JSON.parse(File.read(File.join(dir, 'summary.json')))['exit_code']
     end
   end
+  def test_missing_exit_keeps_confirmed_failure
+    Dir.mktmpdir do |dir|
+      report(dir, 'host', 'failed', 100)
+      report(dir, 'evidence', 'passed', 0)
+      File.unlink(File.join(dir, 'host.exit'))
+      s = summary(dir)
+      assert_equal 1, s[:exit_code]
+      assert s[:confirmed_violation]
+      assert_equal 1, s[:counts]['FAIL']
+      assert_equal 'invalid_exit_artifact', s[:run][:stages].first[:state]
+    end
+  end
+
+  def test_duplicate_report_is_error_not_pass
+    Dir.mktmpdir do |dir|
+      report(dir, 'host', 'passed', 0)
+      report(dir, 'evidence', 'passed', 0)
+      path = File.join(dir, 'host.json')
+      File.write(path, File.read(path).sub('"status":"passed"', '"status":"failed","status":"passed"'))
+      s = summary(dir)
+      assert_equal 1, s[:exit_code]
+      assert_equal 1, s[:counts]['PASS']
+      assert_equal 'invalid_stage_artifact', s[:run][:stages].first[:state]
+    end
+  end
+
+  def test_symlink_and_oversize_report_rejected
+    Dir.mktmpdir do |dir|
+      report(dir, 'host', 'passed', 0)
+      report(dir, 'evidence', 'passed', 0)
+      path = File.join(dir, 'host.json')
+      File.unlink(path)
+      File.symlink(File.join(dir, 'evidence.json'), path)
+      assert_equal 1, summary(dir)[:exit_code]
+      File.unlink(path)
+      File.open(path, 'wb') { |file| file.truncate(AuditRun::MAX_REPORT_BYTES + 1) }
+      assert_equal 1, summary(dir)[:exit_code]
+    end
+  end
+
+  def test_foreign_temp_file_not_removed
+    Dir.mktmpdir do |dir|
+      temp = File.join(dir, '.summary.tmp')
+      File.write(temp, 'other writer')
+      assert_raises(Errno::EEXIST) { AuditRun.write(dir, {}) }
+      assert_equal 'other writer', File.read(temp)
+      refute File.exist?(File.join(dir, 'summary.json'))
+    end
+  end
 end
