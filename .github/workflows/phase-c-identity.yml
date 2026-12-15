@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - 'profiles/identity/**'
+      - 'profiles/bound-host/**'
+      - 'scripts/report_binding.rb'
+      - 'scripts/audit_run.rb'
       - 'tests/acceptance/phase-c/identity*'
       - 'tests/acceptance/phase-c/identity-target/**'
       - 'scripts/phase-c-identity.sh'
@@ -13,6 +16,9 @@ on:
   pull_request:
     paths:
       - 'profiles/identity/**'
+      - 'profiles/bound-host/**'
+      - 'scripts/report_binding.rb'
+      - 'scripts/audit_run.rb'
       - 'tests/acceptance/phase-c/identity*'
       - 'tests/acceptance/phase-c/identity-target/**'
       - 'scripts/phase-c-identity.sh'

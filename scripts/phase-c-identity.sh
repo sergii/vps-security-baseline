@@ -56,6 +56,9 @@ UsePAM yes
 AllowUsers audit
 AuthorizedKeysFile .ssh/authorized_keys
 SSHD
+  mode=600
+  [[ $v != b ]] || mode=644
+  docker exec "$target" chmod "$mode" /etc/ssh/sshd_config
   docker exec "$target" /usr/sbin/sshd -t
   docker exec -d "$target" /usr/sbin/sshd -D -e
   server=101
@@ -88,6 +91,35 @@ for v in a b; do
   docker run --rm --network "$target" "$name:fixture" nmap -n -Pn -sT --max-retries 1 --host-timeout 10s -p 22 -oX - "$ip" > "$work/$v.xml"
   ruby "$cases" observe "$work/$v" network "$work/$v.xml"
 done
+# Run the actual Cinc SSH profile with strict transport and an identity gate
+# in the same native report as the policy observation.
+bound_audit() {
+  local v=$1 destination=$2 expected=$3 code=0
+  local target="$name-$v" ip
+  ip=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["private_ipv4"]' "$work/$v/descriptor.json")
+  ruby -rjson -e 'puts JSON.generate(version:"1.2",credentials:{ssh:{fixture:{host:ARGV[0],user:"audit",key_files:["/keys/client"],verify_host_key:true,non_interactive:true,ssh_config_file:["/keys/ssh_config"]}}})' "$ip" > "$work/$v-keys/config.json"
+  cat > "$work/$v-keys/ssh_config" <<'CONFIG'
+Host *
+  StrictHostKeyChecking yes
+  GlobalKnownHostsFile /etc/ssh/ssh_known_hosts
+  UserKnownHostsFile /dev/null
+  IdentitiesOnly yes
+CONFIG
+  printf 'expected_instance_id: "%s"\n' "$expected" > "$work/$v-keys/inputs.yml"
+  docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --cap-drop ALL --security-opt no-new-privileges --network "$target" -v "$work/$v-keys:/keys:ro" -v "$work/$v-keys/known_hosts:/etc/ssh/ssh_known_hosts:ro" -v "$root/profiles/bound-host:/profile:ro" -v "$destination:/artifacts:rw" "$image" exec /profile -t ssh://fixture --config /keys/config.json --input-file /keys/inputs.yml --no-create-lockfile --reporter json:/artifacts/host.json > "$destination/host.log" 2>&1 || code=$?
+  printf '%s\n' "$code" > "$destination/host.exit"
+  ruby tests/acceptance/phase-c/identity-reports.rb seal "$destination"
+}
+for v in a b; do
+  expected=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["instance_id"]' "$work/$v/descriptor.json")
+  bound_audit "$v" "$work/$v" "$expected"
+done
+mkdir "$work/wrong-instance"
+cp "$work/a/descriptor.json" "$work/a/ssh.json" "$work/wrong-instance/"
+expected=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["instance_id"]' "$work/b/descriptor.json")
+bound_audit a "$work/wrong-instance" "$expected"
+docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" -v "$work:/work:rw" --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" /repo/tests/acceptance/phase-c/identity-reports.rb verify /work /work/results
+
 # Actual wrong-key attempt: retain target A and its client identity, replace
 # only the independently provisioned host-key expectation with target B's key.
 ip=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["private_ipv4"]' "$work/a/descriptor.json")
