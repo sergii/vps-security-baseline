@@ -5,6 +5,8 @@ on:
       - 'lab/hetzner/offline/**'
       - 'scripts/phase-c-*.sh'
       - 'scripts/c1-lease.rb'
+      - 'scripts/lab_preflight.rb'
+      - 'tests/unit/lab_preflight_test.rb'
       - 'scripts/c1-cleanup-test.sh'
       - 'tests/unit/c1_lease_test.rb'
       - '.github/workflows/phase-c-offline.yml'
@@ -13,6 +15,8 @@ on:
       - 'lab/hetzner/offline/**'
       - 'scripts/phase-c-*.sh'
       - 'scripts/c1-lease.rb'
+      - 'scripts/lab_preflight.rb'
+      - 'tests/unit/lab_preflight_test.rb'
       - 'scripts/c1-cleanup-test.sh'
       - 'tests/unit/c1_lease_test.rb'
       - '.github/workflows/phase-c-offline.yml'
@@ -39,6 +43,9 @@ jobs:
       - name: Lease ownership and TTL selection
         if: success() || failure()
         run: ruby tests/unit/c1_lease_test.rb
+      - name: Private plan authorization and exact-ID cleanup contracts
+        if: success() || failure()
+        run: ruby tests/unit/lab_preflight_test.rb
       - name: Private management access and independent network boundary
         if: success() || failure()
         run: bash scripts/phase-c-local-pair.sh

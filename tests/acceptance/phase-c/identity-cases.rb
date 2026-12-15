@@ -27,6 +27,7 @@ module IdentityCases
   end
   def observe(dir, layer, *args)
     d = read(dir, 'descriptor.json')
+    policy = nil
     facts = case layer
             when 'ssh'
               # A successful strict-key SSH session returned this instance marker.
@@ -36,6 +37,11 @@ module IdentityCases
               abort 'unexpected Docker response' unless raw.is_a?(Array) && raw.size == 1 && raw[0].dig('State', 'Running') == true
               nets = raw[0].fetch('NetworkSettings').fetch('Networks')
               abort 'unexpected network scope' unless nets.keys == [args.fetch(0)]
+              config = raw[0].fetch('HostConfig')
+              bindings = config['PortBindings']
+              abort 'invalid Docker binding facts' unless bindings.nil? || bindings.is_a?(Hash)
+              abort 'invalid publish-all flag' unless [true, false].include?(config['PublishAllPorts'])
+              policy = { 'no_published_ports' => (bindings.nil? || bindings.empty?) && config['PublishAllPorts'] == false }
               { 'instance_id' => raw[0].fetch('Id'), 'private_ipv4' => nets.values.first.fetch('IPAddress') }
             when 'provider'
               # A loopback HTTP simulator models an independent registry, not
@@ -46,7 +52,10 @@ module IdentityCases
               http.open_timeout = http.read_timeout = 3
               response = http.get(uri.path)
               abort 'fixture registry unavailable' unless response.code == '200' && response.body.bytesize <= 65_536
-              AuditStrictJSON.parse(response.body)
+              mapping = AuditStrictJSON.parse(response.body)
+              abort 'invalid registry response' unless mapping.keys.sort == %w[guard_attached private_ipv4 server_id] && [true, false].include?(mapping['guard_attached'])
+              policy = { 'guard_attached' => mapping.fetch('guard_attached') }
+              mapping.slice('private_ipv4', 'server_id')
             when 'network'
               xml = File.read(args.fetch(0))
               abort 'unexpected scan' if xml.bytesize > 65_536 || xml.match?(/<!ENTITY/i) || xml.gsub(/<!DOCTYPE\s+nmaprun\s*>/, '').match?(/<!DOCTYPE/i)
@@ -56,12 +65,20 @@ module IdentityCases
               abort 'unexpected host count' unless hosts.size == 1 && hosts.first.elements['status'].attributes['state'] == 'up'
               addresses = hosts.first.get_elements('address').select { |a| a.attributes['addrtype'] == 'ipv4' }
               abort 'unexpected address count' unless addresses.size == 1
-              port = hosts.first.elements['ports/port']
-              abort 'expected real SSH listener' unless port && port.attributes['portid'] == '22' && port.attributes['protocol'] == 'tcp' && port.elements['state'].attributes['state'] == 'open'
+              scan = root.get_elements('scaninfo')
+              abort 'invalid scan scope' unless scan.size == 1 && scan.first.attributes['type'] == 'connect' && scan.first.attributes['protocol'] == 'tcp' && scan.first.attributes['numservices'] == '2' && scan.first.attributes['services'] == '22,18081'
+              ports = hosts.first.get_elements('ports/port')
+              abort 'invalid explicit ports' unless ports.size == 2 && ports.all? { |p| p.attributes['protocol'] == 'tcp' } && ports.map { |p| p.attributes['portid'] }.sort == %w[18081 22]
+              states = ports.to_h { |p| [p.attributes['portid'], p.elements['state'].attributes['state']] }
+              abort 'expected real SSH listener' unless states['22'] == 'open'
+              abort 'incomplete private scan' unless %w[open closed].include?(states['18081'])
+              policy = { 'extra_port_closed' => states['18081'] == 'closed' }
               { 'private_ipv4' => addresses.first.attributes['addr'], 'vantage' => 'private-runner' }
             else abort 'unknown layer'
             end
-    write(dir, "#{layer}.json", envelope(d, layer, facts))
+    identity = envelope(d, layer, facts)
+    write(dir, "#{layer}.json", identity)
+    write(dir, "#{layer}.policy.json", { "identity" => identity, "data" => policy }) if policy
   end
 
   def generate(dir)
