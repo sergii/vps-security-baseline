@@ -117,6 +117,19 @@ SUDO
     echo 'Unexpected sudo authority'; exit 1
   fi
 done
+# Exercise production observation commands and candidate transport on the
+# already isolated fixtures. No cloud credentials or public endpoints.
+for v in hardened noncompliant; do
+  target="$name-$v"
+  cat <<'SUDO' | docker exec -i "$target" sh -c 'cat > /etc/sudoers.d/production-audit; chmod 440 /etc/sudoers.d/production-audit; visudo -cf /etc/sudoers.d/production-audit'
+audit ALL=(root) NOPASSWD: /usr/sbin/nft -j list ruleset
+audit ALL=(postgres) NOPASSWD: /usr/bin/psql -X -w -At -h /var/run/postgresql -p 5432 -d postgres -c SHOW listen_addresses
+SUDO
+done
+ruby tests/acceptance/phase-c/production-host-transport.rb "$root" "$work" "$out" "$name"
+for v in hardened noncompliant; do
+  docker exec "$name-$v" rm /etc/sudoers.d/production-audit
+done
 audit() {
   local v=$1 case_name=$2 code=0
   local target="$name-$v"

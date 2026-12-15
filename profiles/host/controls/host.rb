@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-observations = vps_host_observations(input('ssh_contexts'))
+observations = vps_host_observations(input('ssh_contexts'), input('observation_mode'))
 ssh = observations.ssh
 mode = observations.ssh_mode
 apt = observations.apt
