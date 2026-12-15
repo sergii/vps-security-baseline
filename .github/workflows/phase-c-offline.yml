@@ -11,6 +11,8 @@ on:
       - 'scripts/hetzner_inventory.rb'
       - 'scripts/resource_ledger.rb'
       - 'scripts/lab_cleanup_executor.rb'
+      - 'scripts/lab_fixture_lifecycle.rb'
+      - 'tests/unit/lab_fixture_lifecycle_test.rb'
       - 'scripts/lab_ttl_janitor.rb'
       - 'tests/unit/lab_cleanup_executor_test.rb'
       - 'scripts/strict_json.rb'
@@ -30,6 +32,8 @@ on:
       - 'scripts/hetzner_inventory.rb'
       - 'scripts/resource_ledger.rb'
       - 'scripts/lab_cleanup_executor.rb'
+      - 'scripts/lab_fixture_lifecycle.rb'
+      - 'tests/unit/lab_fixture_lifecycle_test.rb'
       - 'scripts/lab_ttl_janitor.rb'
       - 'tests/unit/lab_cleanup_executor_test.rb'
       - 'scripts/strict_json.rb'
@@ -70,6 +74,9 @@ jobs:
       - name: Durable resource ledger, cleanup and independent TTL recovery
         if: success() || failure()
         run: ruby tests/unit/lab_cleanup_executor_test.rb
+      - name: Fixture provisioning and cleanup lifecycle
+        if: success() || failure()
+        run: ruby tests/unit/lab_fixture_lifecycle_test.rb
       - name: Private management access and independent network boundary
         if: success() || failure()
         run: bash scripts/phase-c-local-pair.sh

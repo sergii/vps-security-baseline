@@ -47,3 +47,18 @@ OpenTofu plan are not evidence that the real VPS deployment is safe or ready.
 
 The current phase remains offline until the operator supplies the missing
 authorization and environment. No credentials should be posted to chat.
+
+## Fixture orchestration contract
+
+Run `ruby tests/unit/lab_fixture_lifecycle_test.rb` to exercise the actual
+local journal and loopback HTTP lifecycle. The dedicated simulated project
+starts empty; create intent precedes each POST, confirmed IDs and fresh
+inventory bind the next operation, networks and guards precede servers,
+and expected synthetic audit outcomes are 0 and 2. Cleanup is attempted
+on both successful and failed audits, with independent absence checks.
+Ambiguous creation leaves a pending intent and requires reconciliation.
+No production endpoint, credentials, actual cloud-init execution, live
+pricing, dependency attachment verification against Hetzner or remote
+janitor is supplied by this fixture protocol. The audit callback is synthetic,
+and fixture success never sets full_compliance. Do not treat this as a
+substitute for the exit conditions above.
