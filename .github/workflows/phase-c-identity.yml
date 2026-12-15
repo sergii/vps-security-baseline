@@ -1,0 +1,45 @@
+name: Phase C4b - same-target identity
+on:
+  push:
+    paths:
+      - 'profiles/identity/**'
+      - 'tests/acceptance/phase-c/identity*'
+      - 'tests/acceptance/phase-c/identity-target/**'
+      - 'scripts/phase-c-identity.sh'
+      - 'scripts/strict_json.rb'
+      - 'scripts/summarize.rb'
+      - '.github/workflows/phase-c-identity.yml'
+  pull_request:
+    paths:
+      - 'profiles/identity/**'
+      - 'tests/acceptance/phase-c/identity*'
+      - 'tests/acceptance/phase-c/identity-target/**'
+      - 'scripts/phase-c-identity.sh'
+      - 'scripts/strict_json.rb'
+      - 'scripts/summarize.rb'
+      - '.github/workflows/phase-c-identity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install fixture parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ruby-rexml
+      - name: Private target identity acceptance
+        run: bash scripts/phase-c-identity.sh
+      - name: Upload normalized synthetic summaries
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase-c-identity
+          path: artifacts/phase-c.identity.*/
+          if-no-files-found: error
+          retention-days: 7
