@@ -202,5 +202,6 @@ docker network connect "$name-ipv6" "$target"
 docker exec "$target" nft add rule inet lab input icmpv6 type '{ nd-neighbor-solicit, nd-neighbor-advert }' accept
 docker exec "$target" ss -H -ltn6 | grep -q ':2222 '
 ruby tests/acceptance/phase-c/production-host-ipv6.rb "$root" "$work" "$out" "$name"
+ruby tests/acceptance/production/metadata-ssh.rb "$root" "$work" "$out" "$name"
 cleanup
 echo 'PASS host fixture cleanup'

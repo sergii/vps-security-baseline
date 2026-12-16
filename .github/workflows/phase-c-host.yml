@@ -3,6 +3,16 @@ on:
   push:
     paths:
       - 'profiles/host/**'
+      - 'profiles/provider-ssh-identity/**'
+      - 'scripts/production_metadata_context.rb'
+      - 'scripts/production_cross_layer_binding.rb'
+      - 'scripts/production_provider_report_binding.rb'
+      - 'scripts/production_provider_input_binding.rb'
+      - 'scripts/production_provider_profile.rb'
+      - 'scripts/production_provider_inventory.rb'
+      - 'profiles/provider-production/**'
+      - 'scripts/production_hetzner_identity.rb'
+      - 'tests/acceptance/production/metadata-ssh.rb'
       - 'profiles/docker/**'
       - 'collectors/docker-fixture-projection.rb'
       - 'scripts/phase-c-docker.sh'
@@ -13,6 +23,16 @@ on:
   pull_request:
     paths:
       - 'profiles/host/**'
+      - 'profiles/provider-ssh-identity/**'
+      - 'scripts/production_metadata_context.rb'
+      - 'scripts/production_cross_layer_binding.rb'
+      - 'scripts/production_provider_report_binding.rb'
+      - 'scripts/production_provider_input_binding.rb'
+      - 'scripts/production_provider_profile.rb'
+      - 'scripts/production_provider_inventory.rb'
+      - 'profiles/provider-production/**'
+      - 'scripts/production_hetzner_identity.rb'
+      - 'tests/acceptance/production/metadata-ssh.rb'
       - 'profiles/docker/**'
       - 'collectors/docker-fixture-projection.rb'
       - 'scripts/phase-c-docker.sh'

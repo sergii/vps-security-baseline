@@ -106,7 +106,7 @@ module ProductionProviders
 
     def envelope(run_id, ttl, status, identity = {}, facts = {})
       {'schema_version'=>1, 'collector'=>{'name'=>'hetzner-production', 'version'=>'1'}, 'run_id'=>(run_id if run_id.is_a?(String) && run_id.match?(/\A[a-zA-Z0-9-]{1,64}\z/)),
-       'collected_at'=>Time.now.utc.iso8601(6), 'ttl_seconds'=>ttl, 'status'=>status,
+       'collected_at'=>Time.now.utc.iso8601(6), 'ttl_seconds'=>(ttl if ttl.is_a?(Integer) && ttl.between?(1, 300)), 'status'=>status,
        'target_identity'=>identity, 'scope'=>{'complete'=>status == 'ok', 'resource'=>'server-firewalls'}, 'data'=>facts}
     end
   end

@@ -1,0 +1,9 @@
+name: vps-provider-production
+title: Production Hetzner provider firewall policy
+version: 0.1.0
+supports:
+  - os-family: linux
+inputs:
+  - name: provider_binding_nonce
+    type: String
+    value: ''
