@@ -1,0 +1,7 @@
+# SSH run binding candidate
+
+The private fixture runner can request a per-run SSH challenge. The trusted local coordinator generates a nonce bound to the run ID, target ID, SSH hostname, port, user and pre-pinned host-key fingerprint. The production-mode Cinc host profile verifies an exact response from a read-only remote printf command. Admission checks the single native result, exact run-specific assertion label, native exit, confirmed container cleanup and report digest. The full original native report is retained, including when admission fails. Existing fixture mode does not request this control.
+
+This is local provenance and freshness checking over the already authenticated SSH transport, not a signature by the remote host, independent hardware attestation, or proof that a Hetzner server ID belongs to the SSH endpoint. The fixture executor is trusted and can synthesize reports by design. Real production execution must exclusively construct its own candidate and collect its own report; it must not expose the fixture executor or accept caller-provided reports. A public CLI audit remains disabled until that boundary is implemented and tested.
+
+Acceptance must run against the pinned Cinc runtime, verify a current native report and reject a replay of it under another descriptor. Wrong host/client key, timeout, unconfirmed cleanup and malformed reports must never be admitted as success or a confirmed violation. Non-default SSH ports, IPv6, authenticated database configuration and cross-layer cloud identity remain separate acceptance tasks.

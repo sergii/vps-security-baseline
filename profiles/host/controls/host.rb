@@ -111,3 +111,18 @@ end
     end
   end
 end
+
+# Optional only for the private production transport acceptance path.
+# The pinned SSH connection must return this run's challenge. A label alone
+# is not evidence, and a failed or skipped binding cannot admit a report.
+binding_challenge = input('binding_challenge')
+unless binding_challenge == ''
+  raise ArgumentError, 'invalid binding challenge' unless input('observation_mode') == 'production' &&
+    binding_challenge.is_a?(String) && binding_challenge.match?(/\A[0-9a-f]{64}\z/)
+  control 'production-ssh-run-binding' do
+    impact 1.0
+    describe 'SSH run binding' do
+      it("observed #{binding_challenge}") { expect(observations.run_binding(binding_challenge)).to eq true }
+    end
+  end
+end

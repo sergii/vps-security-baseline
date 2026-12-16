@@ -10,3 +10,6 @@ inputs:
   - name: observation_mode
     type: String
     value: fixture
+  - name: binding_challenge
+    type: String
+    value: ''

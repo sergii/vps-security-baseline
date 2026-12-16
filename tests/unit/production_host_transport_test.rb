@@ -24,8 +24,8 @@ class ProductionHostTransportTest < Minitest::Test
 
   def teardown = FileUtils.remove_entry(@root)
 
-  def prepare
-    ProductionHostTransport.prepare(config: @config, target_id: 'production', checkout: @checkout, artifacts_root: @artifacts, private_key: @key, known_hosts: @known)
+  def prepare(**options)
+    ProductionHostTransport.prepare(config: @config, target_id: 'production', checkout: @checkout, artifacts_root: @artifacts, private_key: @key, known_hosts: @known, **options)
   end
 
   def rejects
@@ -90,5 +90,10 @@ class ProductionHostTransportTest < Minitest::Test
 
   def test_fresh_directories
     refute_equal prepare[:directory], prepare[:directory]
+  end
+  def test_binding_challenge_is_explicit_and_validated
+    r = prepare(binding_challenge: 'a' * 64)
+    assert_equal 'a' * 64, YAML.safe_load_file(File.join(r[:directory], 'config/inputs.yml'))['binding_challenge']
+    assert_raises(ProductionConfig::Invalid) { prepare(binding_challenge: 'invalid; id') }
   end
 end

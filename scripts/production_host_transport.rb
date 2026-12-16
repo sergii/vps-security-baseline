@@ -33,8 +33,12 @@ module ProductionHostTransport
   # No SSH agent socket, inherited SSH config, cloud token or Docker socket.
   # No execution is performed here. The transport must first pass isolated
   # Cinc acceptance; its output cannot be admitted as a production report yet.
-  def prepare(config:, target_id:, checkout:, artifacts_root:, private_key:, known_hosts:)
+  def prepare(config:, target_id:, checkout:, artifacts_root:, private_key:, known_hosts:, binding_challenge: nil)
     inputs = ProductionPlan.host_inputs(config: config, target_id: target_id)
+    unless binding_challenge.nil?
+      ProductionConfig.require_valid(ProductionConfig.matches(binding_challenge, /\A[0-9a-f]{64}\z/))
+      inputs['binding_challenge'] = binding_challenge
+    end
     ssh = config.fetch('targets').fetch(target_id).fetch('ssh')
     trust = ProductionSSH.prepare(ssh: ssh, known_hosts_path: known_hosts)
     root = private_path(artifacts_root, directory: true)

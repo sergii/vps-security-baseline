@@ -8,6 +8,7 @@ require 'time'
 require 'tmpdir'
 require_relative 'production_plan'
 require_relative 'production_inventory'
+require_relative 'production_host_binding'
 
 # Offline integration seam only. No live credentials, endpoints or transport
 # are selected here. Actual production identity and Cinc transport must be
@@ -57,6 +58,12 @@ module ProductionRunner
       return 'native_process_error' unless NATIVE_EXITS.include?(code)
       return 'unbound_fixture_report' unless result[:binding].eql?(fixture_binding(request, report, code))
 
+      if (descriptor = request['ssh_binding'])
+        return 'unbound_ssh_report' unless descriptor['run_id'] == request['run_id'] && descriptor['target_id'] == request['target_id']
+        receipt = ProductionHostBinding.receipt(descriptor: descriptor, report: report, execution: result[:execution])
+        return 'unbound_ssh_report' unless receipt && receipt['native_exit'] == code
+        write_private(File.join(raw, 'ssh-binding.json'), JSON.generate(receipt) + "\n")
+      end
       write_private(File.join(raw, 'fixture-binding.json'), JSON.generate(result[:binding]) + "\n")
       # Only a bounded, fixture-bound report reaches the existing normalizer.
       # Unadmitted native output stays private and cannot become a finding.
@@ -69,7 +76,7 @@ module ProductionRunner
     end
   end
 
-  def run(config:, target_id:, scope:, artifacts_root:, fixture_executor:, mode:)
+  def run(config:, target_id:, scope:, artifacts_root:, fixture_executor:, mode:, bind_host: false)
     raise ArgumentError, 'live execution unavailable' unless mode == 'offline-fixture'
     plan = ProductionPlan.build(config: config, target_id: target_id, scope: scope)
     require_relative 'audit_run'
@@ -79,12 +86,19 @@ module ProductionRunner
     Dir.mkdir(File.join(directory, 'raw'), 0o700)
     started = Time.now.utc
     id = SecureRandom.hex(12)
+    raise ArgumentError, 'invalid host binding mode' unless [true, false].include?(bind_host)
+    host_descriptor = ProductionHostBinding.descriptor(config: config, target_id: target_id, run_id: id) if bind_host
     states = {}
     specs = plan.fetch('stages').map do |name|
       request = { 'run_id' => id, 'target_id' => target_id.dup.freeze, 'stage' => name.dup.freeze,
-                  'mode' => mode.dup.freeze }.transform_values(&:freeze).freeze
-      states[name] = execute_stage(directory, request, fixture_executor)
-      { name: name, inventory: inventory(name) }
+                  'mode' => mode.dup.freeze }.transform_values(&:freeze)
+      stage_inventory = inventory(name)
+      if name == 'host' && host_descriptor
+        request['ssh_binding'] = host_descriptor
+        stage_inventory = stage_inventory + [ProductionHostBinding.spec(host_descriptor)]
+      end
+      states[name] = execute_stage(directory, request.freeze, fixture_executor)
+      { name: name, inventory: stage_inventory }
     end
     descriptor = { id: id, scope: "fixture-#{scope}", as_of: started.to_date.iso8601,
                    started_at: started.iso8601(6), execution_mode: mode,

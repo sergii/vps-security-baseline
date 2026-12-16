@@ -24,23 +24,37 @@ def run_case(checkout:, root:, artifacts:, prefix:, variant:, known_variant:, ke
       'ssh' => {'host' => 'phase-c-target', 'port' => 22, 'user' => 'audit', 'host_key_fingerprint' => pin}}},
     'policies' => {'strict' => {'ssh_contexts' => contexts}}
   }
-  candidate = ProductionHostTransport.prepare(config: config, target_id: 'production',
-    checkout: checkout, artifacts_root: root, private_key: key, known_hosts: known)
-  argv = candidate.fetch(:argv).dup
-  index = argv.index('--network')
-  abort 'unexpected network' unless index && argv[index + 1] == 'bridge'
-  # Explicit fixture-only substitution; never exposed through the public CLI.
-  argv[index + 1] = "#{prefix}-#{variant}"
-  log = File.join(candidate.fetch(:directory), 'execution.log')
+  log = nil
   result = ProductionRunner.run(config: config, target_id: 'production', scope: 'host',
-    artifacts_root: artifacts, mode: 'offline-fixture', fixture_executor: lambda do |request|
+    artifacts_root: artifacts, mode: 'offline-fixture', bind_host: true, fixture_executor: lambda do |request|
+      descriptor = request.fetch('ssh_binding')
+      candidate = ProductionHostTransport.prepare(config: config, target_id: 'production',
+        checkout: checkout, artifacts_root: root, private_key: key, known_hosts: known,
+        binding_challenge: descriptor.fetch('challenge'))
+      argv = candidate.fetch(:argv).dup
+      index = argv.index('--network')
+      abort 'unexpected network' unless index && argv[index + 1] == 'bridge'
+      # Explicit fixture-only substitution; never exposed through the public CLI.
+      argv[index + 1] = "#{prefix}-#{variant}"
+      log = File.join(candidate.fetch(:directory), 'execution.log')
       execution = ProductionHostExecution.execute(candidate.merge(argv: argv), log: log)
       abort 'audit container cleanup unconfirmed' unless execution[:cleanup_confirmed]
       code = execution[:native_exit] || 255
       report_path = File.join(candidate.fetch(:reports), 'host.json')
-      report = File.file?(report_path) ? File.read(report_path, ProductionRunner::MAX_REPORT_BYTES + 1) : nil
+      report = if File.exist?(report_path)
+                 File.open(report_path, File::RDONLY | File::NOFOLLOW | File::NONBLOCK) do |file|
+                   abort 'not an ordinary report' unless file.stat.file?
+                   file.read(ProductionRunner::MAX_REPORT_BYTES + 1)
+                 end
+               end
+      if expected != 1
+        receipt = ProductionHostBinding.receipt(descriptor: descriptor, report: report, execution: execution)
+        abort 'actual Cinc report lacks a valid SSH run binding' unless receipt
+        other = ProductionHostBinding.descriptor(config: config, target_id: 'production', run_id: request.fetch('run_id'))
+        abort 'replayed Cinc report accepted' if ProductionHostBinding.receipt(descriptor: other, report: report, execution: execution)
+      end
       binding = report && ProductionRunner.fixture_binding(request, report, code)
-      {report: report, native_exit: code, binding: binding}
+      {report: report, native_exit: code, binding: binding, execution: execution}
     end)
   summary = result.fetch(:summary)
   abort "unexpected canonical exit: #{result.fetch(:exit_code)} expected #{expected}" unless result.fetch(:exit_code) == expected
@@ -59,6 +73,7 @@ end
   wanted = ProductionHostInventory.specs.to_h do |s|
     [s[:id], expected == 2 && bad_controls.include?(s[:id]) ? 'FAIL' : 'PASS']
   end
+  wanted[ProductionHostBinding::CONTROL] = 'PASS'
   actual = summary.fetch(:findings).to_h { |f| [f[:id], f[:status]] }
   abort "unexpected production host findings: #{actual.inspect}" unless actual == wanted
   abort 'snapshot failed' unless system('docker', 'exec', target, '/opt/lab-snapshot.sh', out: after)

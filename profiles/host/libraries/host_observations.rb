@@ -13,6 +13,13 @@ class HostObservations < Inspec.resource(1)
     @observation_mode = observation_mode
   end
 
+  def run_binding(challenge)
+    return false unless @observation_mode == 'production' && challenge.is_a?(String) && challenge.match?(/\A[0-9a-f]{64}\z/)
+    # Only fixed lowercase hexadecimal input reaches the remote shell.
+    result = inspec.command("/usr/bin/printf '%s' '#{challenge}'")
+    result.exit_status == 0 && result.stdout == challenge
+  end
+
   def ssh
     return nil unless @contexts.is_a?(Array) && @contexts.size.between?(1, 16)
     return nil unless @contexts.uniq == @contexts

@@ -28,6 +28,19 @@ class ProductionHostObservationsTest < Minitest::Test
     @transport = Transport.new(Result.new(status, output))
     HostObservations.new([], mode).tap { |r| r.inspec = @transport }
   end
+  def test_run_binding_requires_exact_remote_output
+    challenge = 'a' * 64
+    assert resource(challenge).run_binding(challenge)
+    assert_equal ["/usr/bin/printf '%s' '#{challenge}'"], @transport.calls
+    refute resource(challenge + "\n").run_binding(challenge)
+    refute resource(challenge, status: 1).run_binding(challenge)
+  end
+  def test_run_binding_rejects_invalid_input_before_transport
+    refute resource('').run_binding('invalid; id')
+    assert_empty @transport.calls
+    refute resource('', mode: 'fixture').run_binding('a' * 64)
+    assert_empty @transport.calls
+  end
   def test_production_firewall
     r = resource('{"nftables":[{"chain":{"hook":"input","family":"inet","policy":"drop"}}]}')
     assert_equal({ipv4: true, ipv6: true}, r.firewall)
