@@ -102,4 +102,23 @@ class ProductionAdaptersTest < Minitest::Test
     @adapter = ProductionProviders::Hetzner.new(transport: ->(*) { raise Timeout::Error })
     assert_equal 'env_unavailable', collect['status']
   end
+  def test_invalid_ttl_never_echoes_untrusted_value
+    ['SECRET-CANARY', {'token'=>@token}, nil, 0, 301].each do |ttl|
+      result = @adapter.collect(target: @target, run_id: 'run-1', token: @token, trusted_binding: @binding, ttl_seconds: ttl)
+      assert_equal 'error', result['status']
+      assert_nil result['ttl_seconds']
+      refute result.dig('scope','complete')
+      refute_includes result.to_s, 'SECRET-CANARY'
+      refute_includes result.to_s, @token
+    end
+    assert_empty @calls
+  end
+  def test_invalid_run_id_never_echoes_untrusted_value
+    result = @adapter.collect(target: @target, run_id: {'secret'=>@token}, token: @token, trusted_binding: @binding)
+    assert_equal 'error', result['status']
+    assert_nil result['run_id']
+    refute_includes result.to_s, @token
+    assert_empty @calls
+  end
+
 end
