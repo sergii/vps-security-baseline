@@ -1,0 +1,21 @@
+name: CLI contract
+on:
+  push:
+    paths: ['bin/**', 'tests/unit/cli_test.sh', 'runtime/cinc-image.txt', 'scripts/audit.sh', '.github/workflows/cli.yml']
+  pull_request:
+    paths: ['bin/**', 'tests/unit/cli_test.sh', 'runtime/cinc-image.txt', 'scripts/audit.sh', '.github/workflows/cli.yml']
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash -n bin/baselinectl && bash -n tests/unit/cli_test.sh
+      - run: bash tests/unit/cli_test.sh

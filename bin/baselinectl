@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+
+usage() {
+  cat <<'HELP'
+baselinectl - executable infrastructure security baseline (development CLI)
+
+Usage:
+  baselinectl help
+  baselinectl version
+  baselinectl init [directory]
+  baselinectl doctor
+  baselinectl audit --fixture SCENARIO
+
+Only synthetic fixture audits are supported. Live target audits are not implemented.
+Doctor checks the local runtime only; it does not certify a target.
+HELP
+}
+fail() { printf 'baselinectl: %s\n' "$1" >&2; exit 1; }
+no_args() { [[ $# == 0 ]] || fail 'unexpected arguments'; }
+
+case "${1-help}" in
+  help|-h|--help)
+    [[ $# -le 1 ]] || fail 'unexpected arguments'
+    usage ;;
+  version|--version)
+    shift; no_args "$@"
+    printf '%s\n' 'baselinectl 0.1.0-dev' ;;
+  init)
+    shift; [[ $# -le 1 ]] || fail 'usage: init [directory]'
+    dir=${1:-.}
+    [[ -d "$dir" ]] || fail 'directory must exist'
+    output="$dir/inventory.example.yml"
+    [[ ! -e "$output" && ! -L "$output" ]] || fail 'inventory.example.yml already exists'
+    # Noclobber protects an existing regular file even after the check.
+    (set -C; cat > "$output" <<'YAML'
+# Illustrative inventory only. Live inventory loading is not implemented.
+# Keep credentials outside inventory. Add only authorized targets.
+schema_version: 1
+targets: {}
+# Example target fields (not active configuration):
+#   production:
+#     provider: hetzner
+#     ssh:
+#       host: example.invalid
+#       user: audit
+#       port: 22
+#     cloud:
+#       server_id: 123456
+#     policy: production
+YAML
+    ) || fail 'could not create inventory example'
+    printf '%s\n' "$output" ;;
+  doctor)
+    shift; no_args "$@"
+    errors=0
+    check() {
+      if "$@" >/dev/null 2>&1; then printf 'OK %s\n' "$label"; else printf 'ERROR %s\n' "$label" >&2; errors=1; fi
+    }
+    label='git'; check command -v git
+    label='ssh client'; check command -v ssh
+    label='audit runner'; check test -r "$root/scripts/audit.sh"
+    image=''
+    if [[ -r "$root/runtime/cinc-image.txt" ]]; then image=$(<"$root/runtime/cinc-image.txt"); fi
+    if [[ "$image" =~ ^cincproject/auditor@sha256:[a-f0-9]{64}$ ]]; then
+      printf 'OK pinned Cinc image reference\n'
+      label='Docker daemon'; check docker info
+      label='pinned Cinc image present'; check docker image inspect "$image"
+    else
+      printf 'ERROR invalid pinned Cinc image reference\n' >&2; errors=1
+    fi
+    printf 'Scope: local runtime only; live audit readiness not evaluated.\n'
+    exit "$errors" ;;
+  audit)
+    shift
+    [[ $# == 2 && $1 == --fixture ]] || fail 'live audit unavailable; use audit --fixture SCENARIO'
+    case "$2" in
+      healthy|host-fail|evidence-missing|host-unavailable|evidence-unavailable|malformed-report|mixed|host-only) ;;
+      *) fail 'unknown fixture scenario' ;;
+    esac
+    # Preserve the existing runner exit code without a Make wrapper.
+    exec bash "$root/scripts/audit.sh" "$@" ;;
+  *) fail 'unknown command; see baselinectl help' ;;
+esac
