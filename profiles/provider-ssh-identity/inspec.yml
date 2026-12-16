@@ -1,0 +1,5 @@
+name: vps-provider-ssh-identity
+title: Hetzner guest identity observation over pinned SSH
+version: 0.1.0
+supports:
+  - os-family: linux
