@@ -7,14 +7,17 @@ require_relative '../../../scripts/production_host_audit'
 # Fixture-only network substitution at the preparation boundary. The internal
 # coordinator still loads the real YAML, creates its own challenge, executes
 # the pinned Cinc container, reads its native report and finalizes the summary.
-work, artifacts, prefix = ARGV
-abort 'fixture only' unless ARGV.size == 3 && prefix.match?(/\Avps-c2-[a-z0-9]+\z/)
+work, artifacts, prefix, scenario = ARGV
+abort 'fixture only' unless [3, 4].include?(ARGV.size) && prefix&.match?(/\Avps-c2-[a-z0-9]+\z/) && [nil, 'alternate-port'].include?(scenario)
+port = scenario == 'alternate-port' ? 2222 : 22
 root = Dir.mktmpdir('production-coordinator.', work)
 bad = %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy postgres-port-policy redis-port-policy firewall-default-policy postgres-config-policy redis-config-policy]
 prepare = ProductionHostTransport.method(:prepare)
 
-[['hardened', 'hardened', 'hardened', 0], ['noncompliant', 'noncompliant', 'noncompliant', 2],
- ['hardened', 'noncompliant', 'hardened', 1], ['hardened', 'hardened', 'noncompliant', 1]].each do |variant, known_variant, key_variant, expected|
+cases = [['hardened', 'hardened', 'hardened', 0], ['noncompliant', 'noncompliant', 'noncompliant', 2],
+ ['hardened', 'noncompliant', 'hardened', 1], ['hardened', 'hardened', 'noncompliant', 1]]
+cases.reject! { |entry| entry.first == 'noncompliant' } if scenario == 'alternate-port'
+cases.each do |variant, known_variant, key_variant, expected|
   known = File.join(work, known_variant, 'known_hosts')
   key = File.join(work, key_variant, 'client')
   blob = Base64.strict_decode64(File.read(known).split.fetch(2))
@@ -22,11 +25,11 @@ prepare = ProductionHostTransport.method(:prepare)
   contexts = YAML.safe_load_file(File.join(work, variant, 'inputs.yml')).fetch('ssh_contexts')
   inventory = { 'schema_version' => 1, 'targets' => { 'production' => {
     'provider' => 'hetzner', 'policy' => 'strict',
-    'ssh' => { 'host' => 'phase-c-target', 'port' => 22, 'user' => 'audit', 'host_key_fingerprint' => fingerprint },
+    'ssh' => { 'host' => 'phase-c-target', 'port' => port, 'user' => 'audit', 'host_key_fingerprint' => fingerprint },
     'cloud' => { 'project_id' => 1, 'server_id' => 2, 'public_ipv4' => '192.0.2.20',
       'public_ipv6' => nil, 'public_ipv6_prefix' => nil } } } }
   policies = { 'schema_version' => 1, 'policies' => { 'strict' => {
-    'ssh_contexts' => contexts, 'allowed_public_tcp_ports' => [22] } } }
+    'ssh_contexts' => contexts, 'allowed_public_tcp_ports' => [port] } } }
   case_dir = Dir.mktmpdir('case.', root)
   inventory_path = File.join(case_dir, 'inventory.yml')
   policy_path = File.join(case_dir, 'policy.yml')
@@ -65,5 +68,5 @@ prepare = ProductionHostTransport.method(:prepare)
       receipt['report_sha256'] == Digest::SHA256.file(File.join(result[:directory], 'host.json')).hexdigest
   end
   abort 'transport work directory retained' unless Dir.glob(File.join(result[:directory], 'host-transport.*')).empty?
-  puts "PASS internal host coordinator #{variant}/#{known_variant}/#{key_variant}: canonical exit #{expected}, unchanged scoped state"
+  puts "PASS internal host coordinator port=#{port} #{variant}/#{known_variant}/#{key_variant}: canonical exit #{expected}, unchanged scoped state"
 end

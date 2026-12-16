@@ -1,0 +1,7 @@
+# Public host audit runtime boundary - design note
+
+ADR-006 remains unchanged. The existing internal Ruby coordinator invokes Docker from its local process. Running it inside the Cinc container with a mounted Docker socket would grant the auditor excessive authority. Requiring Ruby on the host would change the agreed runtime contract.
+
+Candidate public packaging: retain Bash as the host-side execution/lifecycle boundary and use the pinned Cinc embedded Ruby for configuration validation, preparation of a bounded private run plan, and finalization. Bash executes only a narrowly validated Docker command contract, confirms ownership and cleanup, and returns native artifacts to the finalizer. Never eval a generated shell command; use structured arguments, exclusive private directories, bounded process execution, pinned image, and the existing run-specific report admission contract. No socket mount, network-enabled configuration parser, or second compliance engine. Host-only remains distinct from full provider/network compliance.
+
+This is a design note, not an accepted new ADR or implemented CLI. Before public activation, test the packaging boundary on Linux/macOS and the supported SSH endpoints; retain fail-closed handling of unsupported cases. In particular, the new alternate-port fixture switches its actual SSH daemon to port 2222 after the original outage test, verifies port 22 is closed, and tests the valid and wrong-key cases without any real VPS. IPv6 remains a separate acceptance task.

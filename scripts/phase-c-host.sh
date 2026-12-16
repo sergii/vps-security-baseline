@@ -161,5 +161,32 @@ done
 if docker exec "$name-hardened" ss -H -ltn | grep -q ':22 '; then exit 1; fi
 audit hardened outage
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" -v "$out:/artifacts:rw" --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" /repo/tests/acceptance/phase-c/verify-host.rb /artifacts
+# Reuse only the disposable hardened fixture after the original outage case.
+# Its SSH daemon has stopped, so the previous port cannot satisfy the audit.
+target="$name-hardened"
+if docker exec "$target" ss -H -ltn | grep -q ':22 '; then exit 1; fi
+docker exec "$target" sed -i 's/^Port 22$/Port 2222/' /etc/ssh/sshd_config
+docker exec "$target" grep -qx 'Port 2222' /etc/ssh/sshd_config
+cat <<'SUDO' | docker exec -i "$target" sh -c 'cat > /etc/sudoers.d/lab-audit; chmod 440 /etc/sudoers.d/lab-audit; visudo -cf /etc/sudoers.d/lab-audit'
+audit ALL=(root) NOPASSWD: /usr/sbin/sshd -T, /usr/sbin/sshd -T -C user=audit\,host=fixture\,addr=192.0.2.10\,laddr=192.0.2.20\,lport=2222, /usr/sbin/sshd -T -C user=root\,host=fixture\,addr=192.0.2.11\,laddr=192.0.2.20\,lport=2222, /usr/sbin/nft -j list ruleset
+audit ALL=(postgres) NOPASSWD: /usr/bin/psql -X -w -At -h /var/run/postgresql -p 5432 -d postgres -c SHOW listen_addresses
+SUDO
+docker exec "$target" nft add rule inet lab input tcp dport 2222 accept
+docker exec "$target" /usr/sbin/sshd -t
+docker exec -d "$target" /usr/sbin/sshd -D -e
+for i in {1..30}; do
+  if docker exec "$target" ss -H -ltn | grep -q ':2222 '; then break; fi
+  sleep 0.2
+done
+docker exec "$target" ss -H -ltn | grep -q ':2222 '
+if docker exec "$target" ss -H -ltn | grep -q ':22 '; then exit 1; fi
+for v in hardened noncompliant; do
+  # The wrong-key case still uses the other fixture's independently generated key.
+  sed 's/^phase-c-target /[phase-c-target]:2222 /' "$work/$v/known_hosts" > "$work/$v/known_hosts.alt"
+  mv "$work/$v/known_hosts.alt" "$work/$v/known_hosts"
+done
+sed 's/lport: 22}/lport: 2222}/g' "$work/hardened/inputs.yml" > "$work/hardened/inputs.alt.yml"
+mv "$work/hardened/inputs.alt.yml" "$work/hardened/inputs.yml"
+ruby tests/acceptance/phase-c/production-host-audit.rb "$work" "$out" "$name" alternate-port
 cleanup
 echo 'PASS host fixture cleanup'
