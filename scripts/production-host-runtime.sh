@@ -5,7 +5,8 @@ production_host_run() (
   set -euo pipefail
   umask 077
   export LC_ALL=C
-  fail() { printf 'baselinectl: host runtime failed\n' >&2; exit 1; }
+  local failure=preflight
+  fail() { printf 'baselinectl: host runtime failed (%s)\n' "$failure" >&2; exit 1; }
   [[ $# == 7 ]] || fail
   local target=$1 inventory=$2 policy=$3 key=$4 known=$5 artifacts=$6 network=$7
   local root image uid gid control token package run_id directory
@@ -101,6 +102,7 @@ production_host_run() (
   trap 'exit 1' INT TERM
   # The executable entry point always uses bridge. The sourced fixture
   # harness may select only its independently verified internal network.
+  failure=network
   if [[ $network != bridge ]]; then
     [[ $network =~ ^vps-c2-[a-z0-9]+-(hardened|noncompliant)$ ]] || fail
     capture docker network inspect --format '{{.Internal}}' "$network" || fail
@@ -108,16 +110,18 @@ production_host_run() (
   fi
   local -a base=(--pull=never --platform linux/amd64 --user "$uid:$gid" --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp)
   # No attached long-running client; inspect the daemon's actual exit state.
-  # The planner alone needs stdout, and its log driver is explicitly bounded.
+  # The isolated planner writes exactly one directory. No Docker logs are needed.
   execute() {
-    local phase=$1 limit=$2 started rc=0
+    local phase=$1 limit=$2 started rc=0 step=create
     shift 2
     [[ -z $active ]] || return 1
     active="baselinectl-$token-$phase"; owned_id=''
     state=execution_error; code=none; confirmed=no
     if bounded 15 docker create --name "$active" --label "org.baselinectl.execution=$token" "${base[@]}" "$@" >/dev/null 2>&1 && inspect_owned && [[ $observed_status == created ]]; then
       owned_id=$observed_id
+      step=start
       if bounded 15 docker start "$owned_id" >/dev/null 2>&1; then
+        step=inspect_exit
         started=$SECONDS
         while (( SECONDS - started < limit )); do
           inspect_owned || break
@@ -131,13 +135,12 @@ production_host_run() (
         if [[ $state == execution_error ]] && (( SECONDS - started >= limit )); then state=timeout_or_signal; fi
       fi
     fi
-    if [[ $phase == planner && $state == exited && $code == 0 ]]; then
-      capture docker logs "$owned_id" && printf '%s\n' "$output" > "$control/planner-name" || { state=execution_error; code=none; }
-    fi
     if cleanup_owned; then confirmed=yes; else state=cleanup_unconfirmed; code=none; fi
+    printf '%s %s %s %s %s\n' "$phase" "$step" "$state" "$code" "$confirmed" >> "$control/runtime-status"
     return "$rc"
   }
-  execute planner 60 --network none --log-driver local --log-opt max-size=1m --log-opt max-file=1 \
+  failure=planner
+  execute planner 60 --network none --log-driver none \
     --mount "type=bind,src=$root,dst=/repo,readonly" \
     --mount "type=bind,src=$inventory,dst=/inventory.yml,readonly" \
     --mount "type=bind,src=$policy,dst=/policy.yml,readonly" \
@@ -145,8 +148,13 @@ production_host_run() (
     --mount "type=bind,src=$control/packages,dst=/artifacts" \
     --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" /repo/scripts/production_host_package.rb \
     prepare /inventory.yml /policy.yml "$target" /artifacts /known_hosts
-  [[ $state == exited && $code == 0 && $confirmed == yes && -f $control/planner-name ]] || fail
-  package=$(<"$control/planner-name")
+  [[ $state == exited && $code == 0 && $confirmed == yes ]] || fail
+  failure=package
+  shopt -s nullglob dotglob
+  local -a packages=("$control/packages/"*)
+  shopt -u nullglob dotglob
+  [[ ${#packages[@]} == 1 ]] || fail
+  package=${packages[0]##*/}
   [[ $package =~ ^production-host\.[a-f0-9]{24}$ ]] || fail
   run_id=${package#production-host.}; directory="$control/packages/$package"
   for value in "$directory" "$directory/config" "$directory/reports"; do
@@ -155,6 +163,7 @@ production_host_run() (
   for value in "$directory/run.json" "$directory/config/known_hosts" "$directory/config/config.json" "$directory/config/inputs.yml" "$directory/config/ssh_config"; do
     [[ -f $value && ! -L $value && -O $value && $(mode "$value") == 600 ]] || fail
   done
+  failure=audit
   execute audit 90 --network "$network" --log-driver none \
     --mount "type=bind,src=$directory/config,dst=/keys,readonly" \
     --mount "type=bind,src=$key,dst=/client-key,readonly" \
@@ -166,6 +175,7 @@ production_host_run() (
   # Do not launch another container if ownership/removal is uncertain. The
   # private package remains for operator investigation, never a success.
   [[ $audit_confirmed == yes ]] || fail
+  failure=finalizer
   execute finalizer 60 --network none --log-driver none \
     --mount "type=bind,src=$root,dst=/repo,readonly" \
     --mount "type=bind,src=$directory,dst=/audit" \

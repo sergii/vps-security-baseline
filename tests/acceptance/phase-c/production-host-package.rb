@@ -84,9 +84,39 @@ bad = %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy
   # Repeat the same real audit through the Bash-only runtime. Network selection
   # is confined to this sourced fixture harness, not its executable interface.
   script = File.join(checkout, 'scripts/production-host-runtime.sh')
-  stdout, stderr, status = Open3.capture3('bash', '-c', 'source "$1"; shift; production_host_run "$@"',
+  # These fixtures contain only synthetic inputs. Record bounded Docker
+  # error diagnostics in the test's private scratch area, never in the
+  # production runtime or on an actual server.
+  docker = ENV.fetch('PATH').split(File::PATH_SEPARATOR).map { |dir| File.join(dir, 'docker') }.find { |file| File.file?(file) && File.executable?(file) }
+  abort 'Docker executable unavailable' unless docker
+  shim = Dir.mktmpdir('docker-diagnostics.', case_dir)
+  trace = File.join(shim, 'trace')
+  wrapper = File.join(shim, 'docker')
+  File.write(wrapper, <<~'SH')
+    #!/usr/bin/env bash
+    set -u
+    err=$(mktemp "$BASELINE_FIXTURE_TRACE/err.XXXXXXXX")
+    trap 'rm -f -- "$err"' EXIT
+    rc=0
+    "$BASELINE_REAL_DOCKER" "$@" 2>"$err" || rc=$?
+    cat "$err" >&2
+    if [[ $rc != 0 ]]; then
+      printf '%s rc=%s\n' "$1" "$rc" >> "$BASELINE_FIXTURE_TRACE/trace"
+      head -c 2048 "$err" >> "$BASELINE_FIXTURE_TRACE/trace"
+      printf '\n' >> "$BASELINE_FIXTURE_TRACE/trace"
+    fi
+    exit "$rc"
+  SH
+  File.chmod(0o700, wrapper)
+  env = { 'PATH' => "#{shim}:#{ENV.fetch('PATH')}", 'BASELINE_REAL_DOCKER' => File.realpath(docker),
+          'BASELINE_FIXTURE_TRACE' => shim }
+  stdout, stderr, status = Open3.capture3(env, 'bash', '-c', 'source "$1"; shift; production_host_run "$@"',
     'baseline-fixture', script, 'production', inventory_path, policy_path, key, known, artifacts, network)
-  abort 'Bash runtime exit mismatch' unless status.exitstatus == expected
+  unless status.exitstatus == expected
+    warn stderr.byteslice(0, 1024)
+    warn File.read(trace, 8192) if File.file?(trace)
+    abort "Bash runtime exit mismatch: expected #{expected}, got #{status.exitstatus.inspect}"
+  end
   summary_path = stdout.strip
   abort 'invalid Bash runtime summary path' unless summary_path.start_with?(artifacts + '/') &&
     summary_path.end_with?('/summary.json') && File.file?(summary_path) && !File.symlink?(summary_path)

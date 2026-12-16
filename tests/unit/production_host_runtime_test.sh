@@ -34,6 +34,7 @@ case "$1 $2" in
     case "$1" in
       create)
         [[ ! -f $s/name ]] || exit 99
+        [[ $STUB_CASE != create-error ]] || { printf "SECRET-CANARY\n" >&2; exit 1; }
         shift
         while [[ $# -gt 0 ]]; do
           case "$1" in
@@ -54,7 +55,9 @@ case "$1 $2" in
         case $(<"$s/phase") in
           planner)
             d="$(<"$s/artifacts")/$package"
-            (umask 077; mkdir -p "$d/config" "$d/reports"; touch "$d/run.json"; for f in known_hosts config.json inputs.yml ssh_config; do touch "$d/config/$f"; done) ;;
+            [[ $STUB_CASE != badname ]] || d="$(<"$s/artifacts")/unsafe-package"
+            (umask 077; mkdir -p "$d/config" "$d/reports"; touch "$d/run.json"; for f in known_hosts config.json inputs.yml ssh_config; do touch "$d/config/$f"; done)
+            if [[ $STUB_CASE == multiple ]]; then mkdir "$(<"$s/artifacts")/extra"; fi ;;
           audit)
             case "$STUB_CASE" in fail) printf 100 > "$s/code" ;; error) printf 255 > "$s/code" ;; esac ;;
           finalizer)
@@ -62,8 +65,6 @@ case "$1 $2" in
             (umask 077; printf '{}\n' > "$(<"$s/directory")/summary.json") ;;
         esac
         printf exited > "$s/status" ;;
-      logs)
-        if [[ $STUB_CASE == badname ]]; then printf '../unsafe\n'; else printf '%s\n' "$package"; fi ;;
       *) exit 99 ;;
     esac ;;
 esac
@@ -88,6 +89,7 @@ for scenario in success fail error; do
   [[ $(grep -c '^create .*--network none' "$STUB_STATE/calls") == 2 ]]
   [[ $(grep -c '^create .*dst=/client-key,readonly' "$STUB_STATE/calls") == 1 ]]
   ! grep -q 'docker.sock' "$STUB_STATE/calls"
+  ! grep -q '^logs ' "$STUB_STATE/calls"
 done
 run 1 cleanup "${args[@]}"
 [[ ! -s $tmp/stdout && $(grep -c '^create ' "$STUB_STATE/calls") == 2 ]]
@@ -96,6 +98,15 @@ run 1 foreign "${args[@]}"
 ! grep -q '^start ' "$STUB_STATE/calls"
 run 1 badname "${args[@]}"
 [[ $(grep -c '^create ' "$STUB_STATE/calls") == 1 && ! -s $tmp/stdout ]]
+grep -qx 'baselinectl: host runtime failed (package)' "$tmp/stderr"
+run 1 multiple "${args[@]}"
+[[ $(grep -c '^create ' "$STUB_STATE/calls") == 1 && ! -s $tmp/stdout ]]
+grep -qx 'baselinectl: host runtime failed (package)' "$tmp/stderr"
+run 1 create-error "${args[@]}"
+[[ ! -s $tmp/stdout ]]
+grep -qx 'baselinectl: host runtime failed (planner)' "$tmp/stderr"
+! grep -q SECRET-CANARY "$tmp/stderr"
+grep -q '^planner create cleanup_unconfirmed none no$' "$tmp/artifacts"/host-runtime.*/runtime-status
 chmod 644 "$tmp/key"
 run 1 permissions "${args[@]}"
 [[ ! -e $STUB_STATE/calls ]]
@@ -104,4 +115,4 @@ run 1 arguments "${args[@]}" extra
 [[ ! -e $STUB_STATE/calls ]]
 run 1 path web-01 "$tmp/inventory" "$tmp/policy" "$tmp/key" "$tmp/known" "$tmp/artifacts"$'\n'
 [[ ! -e $STUB_STATE/calls ]]
-printf 'PASS 9 runtime contract cases (stubbed Docker)\n'
+printf 'PASS 11 runtime contract cases (stubbed Docker)\n'
