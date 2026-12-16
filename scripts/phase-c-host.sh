@@ -16,6 +16,7 @@ cleanup() {
     if docker container inspect "$name-$v" >/dev/null 2>&1; then docker rm -f "$name-$v" >/dev/null || rc=1; fi
     if docker network inspect "$name-$v" >/dev/null 2>&1; then docker network rm "$name-$v" >/dev/null || rc=1; fi
   done
+  if docker network inspect "$name-ipv6" >/dev/null 2>&1; then docker network rm "$name-ipv6" >/dev/null || rc=1; fi
   if docker image inspect "$name:fixture" >/dev/null 2>&1; then docker image rm "$name:fixture" >/dev/null || rc=1; fi
   return "$rc"
 }
@@ -117,6 +118,21 @@ SUDO
     echo 'Unexpected sudo authority'; exit 1
   fi
 done
+# Exercise production observation commands and candidate transport on the
+# already isolated fixtures. No cloud credentials or public endpoints.
+for v in hardened noncompliant; do
+  target="$name-$v"
+  cat <<'SUDO' | docker exec -i "$target" sh -c 'cat > /etc/sudoers.d/production-audit; chmod 440 /etc/sudoers.d/production-audit; visudo -cf /etc/sudoers.d/production-audit'
+audit ALL=(root) NOPASSWD: /usr/sbin/nft -j list ruleset
+audit ALL=(postgres) NOPASSWD: /usr/bin/psql -X -w -At -h /var/run/postgresql -p 5432 -d postgres -c SHOW listen_addresses
+SUDO
+done
+ruby tests/acceptance/phase-c/production-host-transport.rb "$root" "$work" "$out" "$name"
+ruby tests/acceptance/phase-c/production-host-audit.rb "$work" "$out" "$name"
+ruby tests/acceptance/phase-c/production-host-package.rb "$root" "$work" "$out" "$name"
+for v in hardened noncompliant; do
+  docker exec "$name-$v" rm /etc/sudoers.d/production-audit
+done
 audit() {
   local v=$1 case_name=$2 code=0
   local target="$name-$v"
@@ -147,5 +163,44 @@ done
 if docker exec "$name-hardened" ss -H -ltn | grep -q ':22 '; then exit 1; fi
 audit hardened outage
 docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" -e HOME=/tmp --network none --cap-drop ALL --security-opt no-new-privileges -v "$root:/repo:ro" -v "$out:/artifacts:rw" --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" /repo/tests/acceptance/phase-c/verify-host.rb /artifacts
+# Reuse only the disposable hardened fixture after the original outage case.
+# Its SSH daemon has stopped, so the previous port cannot satisfy the audit.
+target="$name-hardened"
+if docker exec "$target" ss -H -ltn | grep -q ':22 '; then exit 1; fi
+docker exec "$target" sed -i 's/^Port 22$/Port 2222/' /etc/ssh/sshd_config
+docker exec "$target" grep -qx 'Port 2222' /etc/ssh/sshd_config
+cat <<'SUDO' | docker exec -i "$target" sh -c 'cat > /etc/sudoers.d/lab-audit; chmod 440 /etc/sudoers.d/lab-audit; visudo -cf /etc/sudoers.d/lab-audit'
+audit ALL=(root) NOPASSWD: /usr/sbin/sshd -T, /usr/sbin/sshd -T -C user=audit\,host=fixture\,addr=192.0.2.10\,laddr=192.0.2.20\,lport=2222, /usr/sbin/sshd -T -C user=root\,host=fixture\,addr=192.0.2.11\,laddr=192.0.2.20\,lport=2222, /usr/sbin/nft -j list ruleset
+audit ALL=(postgres) NOPASSWD: /usr/bin/psql -X -w -At -h /var/run/postgresql -p 5432 -d postgres -c SHOW listen_addresses
+SUDO
+docker exec "$target" nft add rule inet lab input tcp dport 2222 accept
+docker exec "$target" /usr/sbin/sshd -t
+docker exec -d "$target" /usr/sbin/sshd -D -e
+for i in {1..30}; do
+  if docker exec "$target" ss -H -ltn | grep -q ':2222 '; then break; fi
+  sleep 0.2
+done
+docker exec "$target" ss -H -ltn | grep -q ':2222 '
+if docker exec "$target" ss -H -ltn | grep -q ':22 '; then exit 1; fi
+for v in hardened noncompliant; do
+  # The wrong-key case still uses the other fixture's independently generated key.
+  sed 's/^phase-c-target /[phase-c-target]:2222 /' "$work/$v/known_hosts" > "$work/$v/known_hosts.alt"
+  mv "$work/$v/known_hosts.alt" "$work/$v/known_hosts"
+done
+sed 's/lport: 22}/lport: 2222}/g' "$work/hardened/inputs.yml" > "$work/hardened/inputs.alt.yml"
+mv "$work/hardened/inputs.alt.yml" "$work/hardened/inputs.yml"
+ruby tests/acceptance/phase-c/production-host-audit.rb "$work" "$out" "$name" alternate-port
+# A separate internal dual-stack network for literal IPv6 SSH transport.
+# No published ports, external endpoints or changes to the real host.
+suffix=$(printf '%s' "$name" | sha256sum | cut -c1-10)
+subnet="fd${suffix:0:2}:${suffix:2:4}:${suffix:6:4}::/64"
+docker network create --internal --ipv6 --subnet "$subnet" "$name-ipv6" >/dev/null
+docker network connect "$name-ipv6" "$target"
+[[ $(docker network inspect "$name-ipv6" --format '{{.Internal}}') == true ]]
+[[ $(docker network inspect "$name-ipv6" --format '{{.EnableIPv6}}') == true ]]
+# IPv6 neighbor discovery must work inside this disposable target namespace.
+docker exec "$target" nft add rule inet lab input icmpv6 type '{ nd-neighbor-solicit, nd-neighbor-advert }' accept
+docker exec "$target" ss -H -ltn6 | grep -q ':2222 '
+ruby tests/acceptance/phase-c/production-host-ipv6.rb "$root" "$work" "$out" "$name"
 cleanup
 echo 'PASS host fixture cleanup'

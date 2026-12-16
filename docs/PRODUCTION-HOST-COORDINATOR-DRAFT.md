@@ -1,0 +1,9 @@
+# Internal production host audit coordinator
+
+The internal `ProductionHostAudit.run` entry point loads explicit inventory and policy files, resolves one target, prepares pinned SSH trust and a fresh run challenge, invokes the Cinc container through the bounded execution boundary, and preserves native artifacts in a private run directory. Only a report with a valid current challenge and confirmed container cleanup reaches `AuditRun` and `AuditSummary`. The scope is host only (16 policy controls plus the run-binding control); `full_compliance` stays false. No cloud or network identity claim is made.
+
+The public CLI is still gated. This is not an authorization to connect to a production server. There is no fixture executor, supplied report, network override, or arbitrary command argument in the internal coordinator's run interface. The trusted local Docker context, checkout, artifact root and explicitly authorized inventory remain prerequisites. The separate C2 acceptance harness substitutes an isolated fixture network in the preparation method only and exercises actual Cinc reports, YAML validation, native admission, exact control outcomes, wrong keys and scoped before/after snapshots.
+
+Raw reports may contain sensitive host configuration. Keep the artifacts private; do not publish real production artifacts through CI. If container cleanup cannot be confirmed, the report is not admitted and the generated transport directory is retained for local investigation. No arbitrary exception or SSH output is copied into the summary. Local disk write failures abort finalization rather than publishing a partial report as admitted.
+
+Remaining gates: real Cinc integration of this coordinator; non-default port and IPv6 SSH transport; service applicability and authenticated database cases; public CLI/runtime packaging; live authorized VPS acceptance. Cross-layer provider identity and full audit remain separate work.

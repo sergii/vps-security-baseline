@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-observations = vps_host_observations(input('ssh_contexts'))
+observations = vps_host_observations(input('ssh_contexts'), input('observation_mode'))
 ssh = observations.ssh
 mode = observations.ssh_mode
 apt = observations.apt
@@ -108,6 +108,21 @@ end
     only_if("GATE:#{service}-config-gate") { !bindings.nil? }
     describe "#{service} effective binding policy" do
       it('restricts configured bind addresses to loopback') { expect(bindings.all?).to eq true }
+    end
+  end
+end
+
+# Optional only for the private production transport acceptance path.
+# The pinned SSH connection must return this run's challenge. A label alone
+# is not evidence, and a failed or skipped binding cannot admit a report.
+binding_challenge = input('binding_challenge')
+unless binding_challenge == ''
+  raise ArgumentError, 'invalid binding challenge' unless input('observation_mode') == 'production' &&
+    binding_challenge.is_a?(String) && binding_challenge.match?(/\A[0-9a-f]{64}\z/)
+  control 'production-ssh-run-binding' do
+    impact 1.0
+    describe 'SSH run binding' do
+      it("observed #{binding_challenge}") { expect(observations.run_binding(binding_challenge)).to eq true }
     end
   end
 end

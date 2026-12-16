@@ -7,8 +7,17 @@ require 'json'
 class HostObservations < Inspec.resource(1)
   name 'vps_host_observations'
 
-  def initialize(contexts)
+  def initialize(contexts, observation_mode = 'fixture')
+    raise ArgumentError, 'invalid observation mode' unless %w[fixture production].include?(observation_mode)
     @contexts = contexts
+    @observation_mode = observation_mode
+  end
+
+  def run_binding(challenge)
+    return false unless @observation_mode == 'production' && challenge.is_a?(String) && challenge.match?(/\A[0-9a-f]{64}\z/)
+    # Only fixed lowercase hexadecimal input reaches the remote shell.
+    result = inspec.command("/usr/bin/printf '%s' '#{challenge}'")
+    result.exit_status == 0 && result.stdout == challenge
   end
 
   def ssh
@@ -74,7 +83,8 @@ class HostObservations < Inspec.resource(1)
     nil
   end
   def firewall
-    r = inspec.command('/usr/bin/sudo -n /usr/local/sbin/lab-read firewall')
+    command = @observation_mode == 'production' ? '/usr/bin/sudo -n /usr/sbin/nft -j list ruleset' : '/usr/bin/sudo -n /usr/local/sbin/lab-read firewall'
+    r = inspec.command(command)
     return nil unless r.exit_status == 0
     entries = JSON.parse(r.stdout).fetch('nftables')
     return nil unless entries.is_a?(Array)
@@ -89,7 +99,17 @@ class HostObservations < Inspec.resource(1)
 
   def service_bindings(service)
     return nil unless %w[postgres redis].include?(service)
-    r = inspec.command("/usr/bin/sudo -n /usr/local/sbin/lab-read #{service}")
+    command = if @observation_mode == 'production'
+                case service
+                when 'postgres'
+                  "/usr/bin/sudo -n -u postgres /usr/bin/psql -X -w -At -h /var/run/postgresql -p 5432 -d postgres -c 'SHOW listen_addresses'"
+                when 'redis'
+                  '/usr/bin/redis-cli -h 127.0.0.1 -p 6379 --raw CONFIG GET bind'
+                end
+              else
+                "/usr/bin/sudo -n /usr/local/sbin/lab-read #{service}"
+              end
+    r = inspec.command(command)
     return nil unless r.exit_status == 0
     lines = r.stdout.lines.map(&:strip)
     if service == 'redis'

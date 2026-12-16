@@ -7,3 +7,9 @@ inputs:
   - name: ssh_contexts
     type: Array
     required: true
+  - name: observation_mode
+    type: String
+    value: fixture
+  - name: binding_challenge
+    type: String
+    value: ''

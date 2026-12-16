@@ -13,8 +13,12 @@ Usage:
   baselinectl init [directory]
   baselinectl doctor
   baselinectl audit --fixture SCENARIO
+  baselinectl audit TARGET --scope host --inventory FILE --policy FILE
+    --ssh-key FILE --known-hosts FILE --artifacts DIRECTORY
 
-Only synthetic fixture audits are supported. Live target audits are not implemented.
+Host audit is experimental and limited to explicitly authorized targets.
+Full audit is unavailable. Use a trusted local Docker daemon and pinned image.
+All live audit options are required; no default target, credentials or scope.
 Doctor checks the local runtime only; it does not certify a target.
 HELP
 }
@@ -36,7 +40,7 @@ case "${1-help}" in
     [[ ! -e "$output" && ! -L "$output" ]] || fail 'inventory.example.yml already exists'
     # Noclobber protects an existing regular file even after the check.
     (set -C; cat > "$output" <<'YAML'
-# Illustrative inventory only. Live inventory loading is not implemented.
+# Illustrative inventory only. No target is active.
 # Keep credentials outside inventory. Add only authorized targets.
 schema_version: 1
 targets: {}
@@ -47,8 +51,13 @@ targets: {}
 #       host: example.invalid
 #       user: audit
 #       port: 22
+#       host_key_fingerprint: SHA256:REPLACE_WITH_INDEPENDENTLY_VERIFIED_PIN
 #     cloud:
+#       project_id: 123456
 #       server_id: 123456
+#       public_ipv4: 192.0.2.20
+#       public_ipv6: null
+#       public_ipv6_prefix: null
 #     policy: production
 YAML
     ) || fail 'could not create inventory example'
@@ -62,6 +71,7 @@ YAML
     label='git'; check command -v git
     label='ssh client'; check command -v ssh
     label='audit runner'; check test -r "$root/scripts/audit.sh"
+    label='host runtime'; check test -r "$root/scripts/production-host-runtime.sh"
     image=''
     if [[ -r "$root/runtime/cinc-image.txt" ]]; then image=$(<"$root/runtime/cinc-image.txt"); fi
     if [[ "$image" =~ ^cincproject/auditor@sha256:[a-f0-9]{64}$ ]]; then
@@ -75,12 +85,36 @@ YAML
     exit "$errors" ;;
   audit)
     shift
-    [[ $# == 2 && $1 == --fixture ]] || fail 'live audit unavailable; use audit --fixture SCENARIO'
-    case "$2" in
-      healthy|host-fail|evidence-missing|host-unavailable|evidence-unavailable|malformed-report|mixed|host-only) ;;
-      *) fail 'unknown fixture scenario' ;;
-    esac
-    # Preserve the existing runner exit code without a Make wrapper.
-    exec bash "$root/scripts/audit.sh" "$@" ;;
+    if [[ ${1-} == --fixture ]]; then
+      [[ $# == 2 ]] || fail 'usage: audit --fixture SCENARIO'
+      case "$2" in
+        healthy|host-fail|evidence-missing|host-unavailable|evidence-unavailable|malformed-report|mixed|host-only) ;;
+        *) fail 'unknown fixture scenario' ;;
+      esac
+      # Preserve the existing runner exit code without a Make wrapper.
+      exec bash "$root/scripts/audit.sh" "$@"
+    fi
+    [[ $# -gt 0 && $1 =~ ^[a-z][a-z0-9-]{0,62}$ ]] || fail 'explicit target ID required'
+    target=$1; shift
+    scope='' inventory='' policy='' key='' known='' artifacts=''
+    while [[ $# -gt 0 ]]; do
+      [[ $# -ge 2 && -n $2 && $2 != -* ]] || fail 'audit option requires a value'
+      case "$1" in
+        --scope) name=scope ;;
+        --inventory) name=inventory ;;
+        --policy) name=policy ;;
+        --ssh-key) name=key ;;
+        --known-hosts) name=known ;;
+        --artifacts) name=artifacts ;;
+        *) fail 'unknown audit option' ;;
+      esac
+      [[ -z ${!name} ]] || fail 'duplicate audit option'
+      printf -v "$name" '%s' "$2"
+      shift 2
+    done
+    [[ $scope == host ]] || fail 'only explicit host scope is supported'
+    [[ -n $inventory && -n $policy && -n $key && -n $known && -n $artifacts ]] || fail 'all host audit options are required'
+    [[ -r $root/scripts/production-host-runtime.sh ]] || fail 'host runtime unavailable'
+    exec bash "$root/scripts/production-host-runtime.sh" "$target" "$inventory" "$policy" "$key" "$known" "$artifacts" ;;
   *) fail 'unknown command; see baselinectl help' ;;
 esac

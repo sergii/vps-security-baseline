@@ -6,6 +6,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p "$tmp/repo/bin" "$tmp/repo/scripts" "$tmp/repo/runtime" "$tmp/stubs" "$tmp/config space"
 cp "$root/bin/baselinectl" "$tmp/repo/bin/"
 cp "$root/runtime/cinc-image.txt" "$tmp/repo/runtime/"
+cp "$root/scripts/production-host-runtime.sh" "$tmp/repo/scripts/"
 cli="$tmp/repo/bin/baselinectl"
 cat > "$tmp/repo/scripts/audit.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -54,6 +55,9 @@ cp "$root/runtime/cinc-image.txt" "$tmp/repo/runtime/"
 mv "$tmp/repo/scripts/audit.sh" "$tmp/repo/scripts/audit.saved"
 run 1 doctor; grep -q 'ERROR audit runner' "$tmp/err"
 mv "$tmp/repo/scripts/audit.saved" "$tmp/repo/scripts/audit.sh"
+mv "$tmp/repo/scripts/production-host-runtime.sh" "$tmp/runtime.saved"
+run 1 doctor; grep -q 'ERROR host runtime' "$tmp/err"
+mv "$tmp/runtime.saved" "$tmp/repo/scripts/production-host-runtime.sh"
 run 1 audit; [[ ! -e "$CALL_LOG" ]]
 run 1 audit production; [[ ! -e "$CALL_LOG" ]]
 run 1 audit --fixture invalid; [[ ! -e "$CALL_LOG" ]]
