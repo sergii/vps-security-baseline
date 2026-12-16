@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/production_*.rb'
+      - 'scripts/production-host-runtime.sh'
       - 'profiles/host/**'
       - 'tests/unit/**'
       - '.github/workflows/production-foundation.yml'
@@ -31,3 +32,16 @@ jobs:
           for test in tests/unit/production*_test.rb; do
             docker run --rm --pull=never --platform linux/amd64 --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp --mount "type=bind,src=$PWD,dst=/repo,readonly" --entrypoint /opt/cinc-auditor/embedded/bin/ruby "$image" "/repo/$test"
           done
+  runtime-contract:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          bash -n scripts/production-host-runtime.sh
+          bash tests/unit/production_host_runtime_test.sh

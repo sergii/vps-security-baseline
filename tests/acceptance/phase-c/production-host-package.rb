@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 require 'base64'
 require 'digest'
+require 'open3'
 require_relative '../../../scripts/production_host_execution'
 require_relative '../../../scripts/production_host_finalize'
 
@@ -80,4 +81,21 @@ bad = %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy
   abort 'snapshot failed' unless system('docker', 'exec', network, '/opt/lab-snapshot.sh', out: after)
   abort 'scoped state changed' unless FileUtils.compare_file(before, after)
   puts "PASS embedded package #{variant}/#{known_variant}: canonical exit #{expected}, unchanged scoped state"
+  # Repeat the same real audit through the Bash-only runtime. Network selection
+  # is confined to this sourced fixture harness, not its executable interface.
+  script = File.join(checkout, 'scripts/production-host-runtime.sh')
+  stdout, stderr, status = Open3.capture3('bash', '-c', 'source "$1"; shift; production_host_run "$@"',
+    'baseline-fixture', script, 'production', inventory_path, policy_path, key, known, artifacts, network)
+  abort 'Bash runtime exit mismatch' unless status.exitstatus == expected
+  summary_path = stdout.strip
+  abort 'invalid Bash runtime summary path' unless summary_path.start_with?(artifacts + '/') &&
+    summary_path.end_with?('/summary.json') && File.file?(summary_path) && !File.symlink?(summary_path)
+  actual = JSON.parse(File.read(summary_path))
+  abort 'Bash runtime summary mismatch' unless actual['exit_code'] == expected && actual['scope'] == 'host' &&
+    actual['full_compliance'] == false &&
+    actual['findings'].to_h { |f| [f['id'], f['status']] } == summary['findings'].to_h { |f| [f['id'], f['status']] }
+  abort 'Bash runtime diagnostics unexpectedly exposed' unless stderr.empty?
+  abort 'snapshot failed' unless system('docker', 'exec', network, '/opt/lab-snapshot.sh', out: after)
+  abort 'Bash runtime changed scoped state' unless FileUtils.compare_file(before, after)
+  puts "PASS Bash runtime #{variant}/#{known_variant}: canonical exit #{expected}, unchanged scoped state"
 end
