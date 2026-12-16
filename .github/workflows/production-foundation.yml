@@ -45,3 +45,4 @@ jobs:
       - run: |
           bash -n scripts/production-host-runtime.sh
           bash tests/unit/production_host_runtime_test.sh
+          bash tests/unit/production_host_cli_test.sh

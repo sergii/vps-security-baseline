@@ -81,9 +81,9 @@ bad = %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy
   abort 'snapshot failed' unless system('docker', 'exec', network, '/opt/lab-snapshot.sh', out: after)
   abort 'scoped state changed' unless FileUtils.compare_file(before, after)
   puts "PASS embedded package #{variant}/#{known_variant}: canonical exit #{expected}, unchanged scoped state"
-  # Repeat the same real audit through the Bash-only runtime. Network selection
-  # is confined to this sourced fixture harness, not its executable interface.
-  script = File.join(checkout, 'scripts/production-host-runtime.sh')
+  # Exercise the actual public dispatcher and Bash runtime. The fixture-only
+  # Docker shim substitutes the verified isolated network for default bridge.
+  script = File.join(checkout, 'bin/baselinectl')
   # These fixtures contain only synthetic inputs. Record bounded Docker
   # error diagnostics in the test's private scratch area, never in the
   # production runtime or on an actual server.
@@ -98,7 +98,22 @@ bad = %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy
     err=$(mktemp "$BASELINE_FIXTURE_TRACE/err.XXXXXXXX")
     trap 'rm -f -- "$err"' EXIT
     rc=0
-    "$BASELINE_REAL_DOCKER" "$@" 2>"$err" || rc=$?
+    args=("$@")
+    if [[ $1 == create ]]; then
+      count=0
+      for ((i=1; i < ${#args[@]}; i++)); do
+        if [[ ${args[i]} == --network ]]; then
+          ((count+=1))
+          case "${args[i+1]-}" in
+            bridge) args[i+1]=$BASELINE_FIXTURE_NETWORK; printf 'isolated\n' >> "$BASELINE_FIXTURE_TRACE/network" ;;
+            none) ;;
+            *) exit 99 ;;
+          esac
+        fi
+      done
+      [[ $count == 1 ]] || exit 99
+    fi
+    "$BASELINE_REAL_DOCKER" "${args[@]}" 2>"$err" || rc=$?
     cat "$err" >&2
     if [[ $rc != 0 ]]; then
       printf '%s rc=%s\n' "$1" "$rc" >> "$BASELINE_FIXTURE_TRACE/trace"
@@ -109,9 +124,11 @@ bad = %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy
   SH
   File.chmod(0o700, wrapper)
   env = { 'PATH' => "#{shim}:#{ENV.fetch('PATH')}", 'BASELINE_REAL_DOCKER' => File.realpath(docker),
-          'BASELINE_FIXTURE_TRACE' => shim }
-  stdout, stderr, status = Open3.capture3(env, 'bash', '-c', 'source "$1"; shift; production_host_run "$@"',
-    'baseline-fixture', script, 'production', inventory_path, policy_path, key, known, artifacts, network)
+          'BASELINE_FIXTURE_TRACE' => shim, 'BASELINE_FIXTURE_NETWORK' => network }
+  stdout, stderr, status = Open3.capture3(env, 'bash', script, 'audit', 'production', '--scope', 'host',
+    '--inventory', inventory_path, '--policy', policy_path, '--ssh-key', key, '--known-hosts', known, '--artifacts', artifacts)
+  network_trace = File.join(shim, 'network')
+  abort 'public CLI did not use the isolated fixture transport exactly once' unless File.file?(network_trace) && File.read(network_trace) == "isolated\n"
   unless status.exitstatus == expected
     warn stderr.byteslice(0, 1024)
     warn File.read(trace, 8192) if File.file?(trace)
@@ -127,5 +144,5 @@ bad = %w[ssh-password-policy ssh-root-policy ssh-mode-policy apt-periodic-policy
   abort 'Bash runtime diagnostics unexpectedly exposed' unless stderr.empty?
   abort 'snapshot failed' unless system('docker', 'exec', network, '/opt/lab-snapshot.sh', out: after)
   abort 'Bash runtime changed scoped state' unless FileUtils.compare_file(before, after)
-  puts "PASS Bash runtime #{variant}/#{known_variant}: canonical exit #{expected}, unchanged scoped state"
+  puts "PASS public host CLI #{variant}/#{known_variant}: canonical exit #{expected}, unchanged scoped state (isolated fixture network)"
 end

@@ -1,9 +1,9 @@
 name: CLI contract
 on:
   push:
-    paths: ['bin/**', 'tests/unit/cli_test.sh', 'runtime/cinc-image.txt', 'scripts/audit.sh', '.github/workflows/cli.yml']
+    paths: ['bin/**', 'tests/unit/cli_test.sh', 'tests/unit/production_host_cli_test.sh', 'scripts/production-host-runtime.sh', 'runtime/cinc-image.txt', 'scripts/audit.sh', '.github/workflows/cli.yml']
   pull_request:
-    paths: ['bin/**', 'tests/unit/cli_test.sh', 'runtime/cinc-image.txt', 'scripts/audit.sh', '.github/workflows/cli.yml']
+    paths: ['bin/**', 'tests/unit/cli_test.sh', 'tests/unit/production_host_cli_test.sh', 'scripts/production-host-runtime.sh', 'runtime/cinc-image.txt', 'scripts/audit.sh', '.github/workflows/cli.yml']
 permissions:
   contents: read
 jobs:
@@ -19,3 +19,4 @@ jobs:
           persist-credentials: false
       - run: bash -n bin/baselinectl && bash -n tests/unit/cli_test.sh
       - run: bash tests/unit/cli_test.sh
+      - run: bash tests/unit/production_host_cli_test.sh

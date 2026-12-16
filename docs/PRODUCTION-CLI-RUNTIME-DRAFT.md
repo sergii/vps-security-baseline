@@ -9,3 +9,14 @@ This is a design note, not an accepted new ADR or implemented CLI. Before public
 ## Internal Bash runtime candidate
 
 `scripts/production-host-runtime.sh` connects planner, Cinc audit and finalizer without requiring host Ruby. It uses fixed Docker argument arrays, a private invocation directory, read-only input/key mounts, offline planner/finalizer containers, bounded Docker client calls, inspected container exit metadata, ownership labels and verified cleanup. The executable entry point selects only the default bridge; the fixture harness can source the internal function to select a verified isolated C2 network. Only a finalized summary path and canonical exit code are published; uncertain cleanup or missing summary fails closed. A local trusted Docker context is required. No public CLI activation, IPv6 transport guarantee, real VPS acceptance or full-scope claim is made here. The Bash contract suite is stubbed; actual integration and macOS contract results depend on GitHub Actions.
+
+## Experimental public host command (PR candidate)
+
+```bash
+baselinectl audit web-01 --scope host \\
+  --inventory inventory.yml --policy policy.yml \\
+  --ssh-key ~/.ssh/audit --known-hosts ~/.ssh/baseline_known_hosts \\
+  --artifacts ./artifacts
+```
+
+All options are mandatory. Use only explicitly authorized targets, a trusted local Docker context, an existing private artifact directory (0700), a dedicated audit key (0400 or 0600), independently verified host-key fingerprint and matching single-entry known_hosts file, and the digest-pinned image already present locally. No live operation is performed by init or doctor. No default target, auto-discovery, provider API calls or full audit. Host checks cover the current 16 controls plus SSH run binding, not full VPS compliance; missing/unsupported services or privileges fail closed. Actual source-specific SSH Match contexts must be supplied; the profile is not proof of every possible SSH context. The CLI writes the summary path on stdout when finalization completes, with canonical exit 0/1/2/3. A runtime failure may exit 1 without a summary. Keep raw reports private. Public CLI synthetic acceptance uses the actual dispatcher and runtime, with only the test Docker shim substituting a verified isolated network. No real VPS, default-bridge external reachability, IPv6 or macOS Docker transport acceptance is claimed. ADR-006 and deferred RFC #15 remain unchanged.
