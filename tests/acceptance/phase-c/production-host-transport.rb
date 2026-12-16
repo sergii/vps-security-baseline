@@ -4,6 +4,7 @@ require 'digest'
 require 'fileutils'
 require 'tmpdir'
 require_relative '../../../scripts/production_host_transport'
+require_relative '../../../scripts/production_host_execution'
 require_relative '../../../scripts/production_runner'
 
 # This harness only uses disposable internal networks created by C2.
@@ -33,8 +34,9 @@ def run_case(checkout:, root:, artifacts:, prefix:, variant:, known_variant:, ke
   log = File.join(candidate.fetch(:directory), 'execution.log')
   result = ProductionRunner.run(config: config, target_id: 'production', scope: 'host',
     artifacts_root: artifacts, mode: 'offline-fixture', fixture_executor: lambda do |request|
-      system(*argv, out: log, err: [:child, :out])
-      code = $?.exitstatus || 255
+      execution = ProductionHostExecution.execute(candidate.merge(argv: argv), log: log)
+      abort 'audit container cleanup unconfirmed' unless execution[:cleanup_confirmed]
+      code = execution[:native_exit] || 255
       report_path = File.join(candidate.fetch(:reports), 'host.json')
       report = File.file?(report_path) ? File.read(report_path, ProductionRunner::MAX_REPORT_BYTES + 1) : nil
       binding = report && ProductionRunner.fixture_binding(request, report, code)
@@ -72,3 +74,17 @@ end
   abort 'missing actual transport rejection diagnostic' unless File.read(log).match?(diagnostic)
   puts 'PASS rejected untrusted SSH host/client key'
 end
+
+# Exercise the same boundary against an actual disposable container that
+# exceeds the deadline. No SSH, external network, or private key is mounted.
+image = File.read(File.join(checkout, 'runtime/cinc-image.txt')).strip
+abort 'invalid image' unless ProductionHostTransport::IMAGE.match?(image)
+timeout_dir = Dir.mktmpdir('timeout.', root)
+candidate = { directory: timeout_dir, argv: ['docker', 'run', '--rm',
+  '--pull=never', '--platform', 'linux/amd64', '--network', 'none',
+  '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+  '--entrypoint', '/bin/sh', image, '-c', 'sleep 30'] }
+execution = ProductionHostExecution.execute(candidate, timeout: 1)
+abort "timeout boundary failed: #{execution.inspect}" unless execution == {
+  native_exit: nil, state: 'timeout_or_signal', cleanup_confirmed: true }
+puts 'PASS actual container timeout and verified cleanup'
