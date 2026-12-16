@@ -16,6 +16,7 @@ cleanup() {
     if docker container inspect "$name-$v" >/dev/null 2>&1; then docker rm -f "$name-$v" >/dev/null || rc=1; fi
     if docker network inspect "$name-$v" >/dev/null 2>&1; then docker network rm "$name-$v" >/dev/null || rc=1; fi
   done
+  if docker network inspect "$name-ipv6" >/dev/null 2>&1; then docker network rm "$name-ipv6" >/dev/null || rc=1; fi
   if docker image inspect "$name:fixture" >/dev/null 2>&1; then docker image rm "$name:fixture" >/dev/null || rc=1; fi
   return "$rc"
 }
@@ -189,5 +190,17 @@ done
 sed 's/lport: 22}/lport: 2222}/g' "$work/hardened/inputs.yml" > "$work/hardened/inputs.alt.yml"
 mv "$work/hardened/inputs.alt.yml" "$work/hardened/inputs.yml"
 ruby tests/acceptance/phase-c/production-host-audit.rb "$work" "$out" "$name" alternate-port
+# A separate internal dual-stack network for literal IPv6 SSH transport.
+# No published ports, external endpoints or changes to the real host.
+suffix=$(printf '%s' "$name" | sha256sum | cut -c1-10)
+subnet="fd${suffix:0:2}:${suffix:2:4}:${suffix:6:4}::/64"
+docker network create --internal --ipv6 --subnet "$subnet" "$name-ipv6" >/dev/null
+docker network connect "$name-ipv6" "$target"
+[[ $(docker network inspect "$name-ipv6" --format '{{.Internal}}') == true ]]
+[[ $(docker network inspect "$name-ipv6" --format '{{.EnableIPv6}}') == true ]]
+# IPv6 neighbor discovery must work inside this disposable target namespace.
+docker exec "$target" nft add rule inet lab input icmpv6 type '{ nd-neighbor-solicit, nd-neighbor-advert }' accept
+docker exec "$target" ss -H -ltn6 | grep -q ':2222 '
+ruby tests/acceptance/phase-c/production-host-ipv6.rb "$root" "$work" "$out" "$name"
 cleanup
 echo 'PASS host fixture cleanup'
