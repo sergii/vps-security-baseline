@@ -44,7 +44,9 @@ module ProductionHostExecution
     Tempfile.create('docker-metadata', directory) do |file|
       code = invoke(argv, timeout: ADMIN_TIMEOUT, output: file)
       file.rewind
-      output = file.read(1025)
+      # A successful empty listing is the expected proof of removal.
+      # IO#read(length) returns nil at EOF, not an empty String.
+      output = file.read(1025) || ''
       return nil unless code == 0 && output.bytesize <= 1024
       output.strip
     end

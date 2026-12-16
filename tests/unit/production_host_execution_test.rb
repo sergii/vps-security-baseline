@@ -23,6 +23,39 @@ class ProductionHostExecutionTest < Minitest::Test
     assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2
   end
 
+  def test_capture_empty_success_is_not_an_error
+    assert_equal '', E.capture([RbConfig.ruby, '-e', 'exit 0'], @root)
+  end
+
+  def test_capture_empty_failure_is_not_proof_of_removal
+    assert_nil E.capture([RbConfig.ruby, '-e', 'exit 1'], @root)
+  end
+
+  def test_capture_rejects_oversized_metadata
+    assert_nil E.capture([RbConfig.ruby, '-e', 'print "x" * 1025'], @root)
+  end
+
+  def test_cleanup_uses_real_empty_subprocess_output
+    commands = []
+    original = E.method(:invoke)
+    invoke = lambda do |argv, **options|
+      commands << argv
+      command = case argv[1, 2]
+                when %w[container inspect]
+                  "puts '#{@id} token exited 0 false'"
+                when %w[container rm], %w[container ls]
+                  'exit 0'
+                else
+                  flunk 'unexpected command'
+                end
+      original.call([RbConfig.ruby, '-e', command], **options)
+    end
+    E.stub(:invoke, invoke) do
+      assert E.cleanup('owned', 'token', @root)
+    end
+    assert_includes commands, ['docker', 'container', 'rm', '--force', @id]
+  end
+
   def simulate(start: 0, final_exit: '0', cleanup: true, owner: true)
     calls = []
     token = nil
