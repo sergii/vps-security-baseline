@@ -1,0 +1,29 @@
+name: Production provider acceptance
+on:
+  pull_request:
+    paths:
+      - 'profiles/provider-production/**'
+      - 'scripts/production_*.rb'
+      - 'scripts/strict_json.rb'
+      - 'scripts/summarize.rb'
+      - 'runtime/cinc-image.txt'
+      - 'tests/acceptance/production/**'
+      - '.github/workflows/production-provider.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provider:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run isolated provider firewall acceptance
+        run: |
+          set -euo pipefail
+          image=$(cat runtime/cinc-image.txt)
+          [[ "$image" =~ ^cincproject/auditor@sha256:[a-f0-9]{64}$ ]]
+          docker pull --platform linux/amd64 "$image"
+          ruby tests/acceptance/production/provider-firewall.rb
