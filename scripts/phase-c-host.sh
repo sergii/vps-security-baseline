@@ -127,6 +127,7 @@ audit ALL=(postgres) NOPASSWD: /usr/bin/psql -X -w -At -h /var/run/postgresql -p
 SUDO
 done
 ruby tests/acceptance/phase-c/production-host-transport.rb "$root" "$work" "$out" "$name"
+ruby tests/acceptance/phase-c/production-host-audit.rb "$work" "$out" "$name"
 for v in hardened noncompliant; do
   docker exec "$name-$v" rm /etc/sudoers.d/production-audit
 done
