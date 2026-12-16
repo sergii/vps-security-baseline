@@ -6,6 +6,7 @@ require_relative '../../../scripts/production_host_transport'
 require_relative '../../../scripts/production_host_execution'
 require_relative '../../../scripts/summarize'
 require_relative '../../../scripts/production_cross_layer_binding'
+require_relative '../../../scripts/production_provider_report_binding'
 
 # The fixture-only curl replacement prevents *any* metadata HTTP request.
 # Actual SSH, Cinc controls and native report normalization are exercised.
@@ -47,7 +48,7 @@ pin = 'SHA256:' + Base64.strict_encode64(Digest::SHA256.digest(blob)).delete_suf
 contexts = YAML.safe_load_file(File.join(work, 'hardened', 'inputs.yml')).fetch('ssh_contexts')
 target = { 'provider' => 'hetzner', 'policy' => 'strict', 'ssh' => { 'host' => 'phase-c-target', 'port' => 2222, 'user' => 'audit', 'host_key_fingerprint' => pin },
   'cloud' => { 'server_id' => 42, 'public_ipv4' => '192.0.2.42', 'public_ipv6' => nil, 'public_ipv6_prefix' => nil } }
-config = { 'targets' => { 'production' => target }, 'policies' => { 'strict' => { 'ssh_contexts' => contexts } } }
+config = { 'targets' => { 'production' => target }, 'policies' => { 'strict' => { 'ssh_contexts' => contexts, 'allowed_public_tcp_ports' => [443] } } }
 M = ProductionMetadataContext
 cases = { 'match' => [0, %w[PASS PASS PASS]], 'missing' => [3, %w[PASS PASS MISSING_EVIDENCE]],
   'mismatch' => [1, %w[PASS ERROR ERROR]], 'malformed' => [1, %w[PASS ERROR ERROR]] }
@@ -114,6 +115,45 @@ cases.each do |mode, (expected, statuses)|
     wrong = stale.merge('target_identity' => provider.fetch('target_identity').merge('provider_server_id' => 43))
     abort 'wrong provider admitted' unless ProductionCrossLayerBinding.classify(**arguments.merge(provider_evidence: JSON.generate(wrong))) == [:error, {}]
     puts 'PASS cross-layer stale and mismatched provider rejection'
+    # The offline provider verifier consumes the exact same bytes later
+    # checked by the report admission boundary. No SSH key or token is mounted.
+    healthy = provider.merge('data' => { 'firewalls' => [{ 'id' => 10, 'status' => 'applied', 'rules' => [
+      { 'direction' => 'in', 'protocol' => 'tcp', 'port' => '443', 'source_ips' => ['0.0.0.0/0', '::/0'] }
+    ] }] })
+    [[provider, 100], [healthy, 0]].each do |evidence, expected_native|
+      run_arguments = arguments.merge(provider_evidence: JSON.generate(evidence))
+      prepared = ProductionProviderReportBinding.prepare(**run_arguments.slice(:config, :target_id, :descriptor, :started_at, :provider_evidence))
+      verification = Dir.mktmpdir('provider-verify.', case_dir)
+      provider_inputs = Dir.mktmpdir('inputs.', verification)
+      provider_outputs = Dir.mktmpdir('reports.', verification)
+      prepared.fetch(:inputs).each do |name, bytes|
+        ProductionHostTransport.write(File.join(provider_inputs, "#{name}.json"), bytes)
+      end
+      ProductionHostTransport.write(File.join(provider_inputs, 'binding.yml'), YAML.dump('provider_binding_nonce' => prepared.fetch(:nonce)))
+      provider_argv = ['docker', 'run', '--rm', '--pull=never', '--platform', 'linux/amd64', '--user', "#{Process.uid}:#{Process.gid}",
+        '--network', 'none', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '-e', 'HOME=/tmp']
+      provider_argv += ProductionHostTransport.mount(checkout, '/repo')
+      provider_argv += ProductionHostTransport.mount(provider_inputs, '/provider-input')
+      provider_argv += ProductionHostTransport.mount(provider_outputs, '/artifacts', readonly: false)
+      provider_argv += [image, 'exec', '/repo/profiles/provider-production', '--input-file', '/provider-input/binding.yml',
+        '--no-create-lockfile', '--reporter', 'json:/artifacts/provider.json']
+      provider_execution = ProductionHostExecution.execute({ directory: verification, argv: provider_argv }, log: File.join(verification, 'fixture.log'))
+      abort "provider verifier failed: #{provider_execution.inspect}" unless provider_execution[:native_exit] == expected_native && provider_execution[:cleanup_confirmed]
+      provider_raw = File.read(File.join(provider_outputs, 'provider.json'), ProductionHostBinding::MAX_BYTES + 1)
+      admission = run_arguments.merge(provider_report: provider_raw, provider_execution: provider_execution)
+      bound_state, bound_receipt = ProductionProviderReportBinding.classify(**admission)
+      abort 'native provider report not admitted' unless bound_state == :valid && bound_receipt.fetch('provider_report_sha256') == Digest::SHA256.hexdigest(provider_raw)
+      specs = ProductionProviderInventory.specs(binding_challenge: prepared.fetch(:challenge))
+      findings = ProductionCrossLayerBinding.native_findings(provider_raw, provider_execution, specs, Date.today)
+      expected = specs.to_h { |spec| [spec.fetch(:id), 'PASS'] }
+      expected['provider-firewall-attached'] = 'FAIL' if expected_native == 100
+      abort 'bound provider controls mismatch' unless findings == expected
+      changed = JSON.parse(JSON.generate(config))
+      changed['policies']['strict']['allowed_public_tcp_ports'] = [80]
+      abort 'changed policy admitted' unless ProductionProviderReportBinding.classify(**admission.merge(config: changed)) == [:error, {}]
+      abort 'changed provider bytes admitted' unless ProductionProviderReportBinding.classify(**admission.merge(provider_evidence: admission.fetch(:provider_evidence) + "\n")) == [:error, {}]
+      puts "PASS provider report binding native #{expected_native}: exact controls and changed inputs rejected"
+    end
   else
     abort 'invalid cross-layer receipt' unless receipt == {}
   end
