@@ -5,6 +5,7 @@ require_relative '../../../scripts/production_metadata_context'
 require_relative '../../../scripts/production_host_transport'
 require_relative '../../../scripts/production_host_execution'
 require_relative '../../../scripts/summarize'
+require_relative '../../../scripts/production_cross_layer_binding'
 
 # The fixture-only curl replacement prevents *any* metadata HTTP request.
 # Actual SSH, Cinc controls and native report normalization are exercised.
@@ -45,7 +46,7 @@ blob = Base64.strict_decode64(File.read(known).split.fetch(2))
 pin = 'SHA256:' + Base64.strict_encode64(Digest::SHA256.digest(blob)).delete_suffix('=')
 contexts = YAML.safe_load_file(File.join(work, 'hardened', 'inputs.yml')).fetch('ssh_contexts')
 target = { 'provider' => 'hetzner', 'policy' => 'strict', 'ssh' => { 'host' => 'phase-c-target', 'port' => 2222, 'user' => 'audit', 'host_key_fingerprint' => pin },
-  'cloud' => { 'server_id' => 42, 'public_ipv4' => '192.0.2.42' } }
+  'cloud' => { 'server_id' => 42, 'public_ipv4' => '192.0.2.42', 'public_ipv6' => nil, 'public_ipv6_prefix' => nil } }
 config = { 'targets' => { 'production' => target }, 'policies' => { 'strict' => { 'ssh_contexts' => contexts } } }
 M = ProductionMetadataContext
 cases = { 'match' => [0, %w[PASS PASS PASS]], 'missing' => [3, %w[PASS PASS MISSING_EVIDENCE]],
@@ -53,6 +54,7 @@ cases = { 'match' => [0, %w[PASS PASS PASS]], 'missing' => [3, %w[PASS PASS MISS
 cases.each do |mode, (expected, statuses)|
   abort 'fixture mode failed' unless system('docker', 'exec', network, 'sh', '-c', 'printf "%s\n" "$1" > /opt/lab-metadata-mode; chmod 644 /opt/lab-metadata-mode', '_', mode)
   case_dir = Dir.mktmpdir('case.', root)
+  started_at = Time.now.utc.iso8601(6)
   descriptor = ProductionHostBinding.descriptor(config: config, target_id: 'production', run_id: SecureRandom.hex(12))
   context = M.build(descriptor: descriptor, target: target)
   inputs = Dir.mktmpdir('input.', case_dir)
@@ -70,6 +72,16 @@ cases.each do |mode, (expected, statuses)|
   argv.insert(argv.index(image), *ProductionHostTransport.mount(checkout, '/repo'), *ProductionHostTransport.mount(inputs, '/identity-input'))
   before = File.join(case_dir, 'before'); after = File.join(case_dir, 'after')
   abort 'snapshot failed' unless system('docker', 'exec', network, '/opt/lab-snapshot.sh', out: before)
+  # A distinct real host report from the very same trusted SSH descriptor.
+  # Never reuse the metadata reporter path as a host report.
+  host_candidate = ProductionHostTransport.prepare(config: config, target_id: 'production', checkout: checkout, artifacts_root: case_dir,
+    private_key: File.join(work, 'hardened', 'client'), known_hosts: known, binding_challenge: descriptor.fetch('challenge'))
+  host_argv = host_candidate.fetch(:argv).dup
+  host_network_index = host_argv.index('--network')
+  abort 'unexpected host network' unless host_network_index && host_argv[host_network_index + 1] == 'bridge'
+  host_argv[host_network_index + 1] = network
+  host_execution = ProductionHostExecution.execute(host_candidate.merge(argv: host_argv))
+  host_raw = File.read(File.join(host_candidate.fetch(:reports), 'host.json'), ProductionHostBinding::MAX_BYTES + 1)
   execution = ProductionHostExecution.execute(candidate.merge(argv: argv))
   abort 'metadata execution failed' unless execution[:state] == 'exited' && execution[:cleanup_confirmed]
   raw = File.read(File.join(candidate.fetch(:reports), 'host.json'))
@@ -80,6 +92,32 @@ cases.each do |mode, (expected, statuses)|
   wanted = M.specs(context).map { |s| s[:id] }.zip(statuses)
   code = AuditSummary.aggregate(findings, scope: 'metadata-fixture')[:exit_code]
   abort "metadata mismatch #{mode}: #{actual.inspect}, exit #{code}" unless actual == wanted && code == expected
+  # No provider network call: use independently constructed synthetic API
+  # evidence, but require the actual host and metadata native SSH reports.
+  provider = { 'schema_version' => 1, 'collector' => ProductionProviderEvidence::COLLECTOR,
+    'run_id' => descriptor.fetch('run_id'), 'collected_at' => Time.now.utc.iso8601(6),
+    'ttl_seconds' => 60, 'status' => 'ok',
+    'target_identity' => { 'provider_server_id' => 42, 'public_ipv4' => '192.0.2.42', 'public_ipv6_prefix' => nil },
+    'scope' => { 'complete' => true, 'resource' => 'server-firewalls' }, 'data' => { 'firewalls' => [] } }
+  arguments = { config: config, target_id: 'production', descriptor: descriptor, started_at: started_at,
+    host_report: host_raw, host_execution: host_execution, metadata_report: raw, metadata_execution: execution,
+    provider_evidence: JSON.generate(provider) }
+  state, receipt = ProductionCrossLayerBinding.classify(**arguments)
+  wanted_state = { 'match' => :valid, 'missing' => :missing, 'mismatch' => :error, 'malformed' => :error }.fetch(mode)
+  abort "cross-layer admission mismatch #{mode}: #{state}" unless state == wanted_state
+  if state == :valid
+    abort 'cross-layer digest mismatch' unless receipt.fetch('host_report_sha256') == Digest::SHA256.hexdigest(host_raw) &&
+      receipt.fetch('metadata_report_sha256') == Digest::SHA256.hexdigest(raw) &&
+      receipt.fetch('provider_evidence_sha256') == Digest::SHA256.hexdigest(arguments.fetch(:provider_evidence))
+    stale = provider.merge('run_id' => 'previous')
+    abort 'stale provider admitted' unless ProductionCrossLayerBinding.classify(**arguments.merge(provider_evidence: JSON.generate(stale))) == [:missing, {}]
+    wrong = stale.merge('target_identity' => provider.fetch('target_identity').merge('provider_server_id' => 43))
+    abort 'wrong provider admitted' unless ProductionCrossLayerBinding.classify(**arguments.merge(provider_evidence: JSON.generate(wrong))) == [:error, {}]
+    puts 'PASS cross-layer stale and mismatched provider rejection'
+  else
+    abort 'invalid cross-layer receipt' unless receipt == {}
+  end
+  puts "PASS cross-layer admission #{mode}: #{state}"
   if mode == 'match'
     other = M.build(descriptor: ProductionHostBinding.descriptor(config: config, target_id: 'production', run_id: descriptor.fetch('run_id')), target: target)
     replay = AuditSummary.normalize(report: report, expected: M.specs(other), native_exit: execution[:native_exit], as_of: Date.today)
